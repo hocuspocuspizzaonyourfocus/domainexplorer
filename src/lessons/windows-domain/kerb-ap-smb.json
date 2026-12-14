@@ -1,0 +1,2761 @@
+{
+ "id": "kerb-ap-smb",
+ "category": "windows-domain",
+ "name": "Kerberos AP in SMB",
+ "title": "Using the ticket",
+ "layer": 7,
+ "nodes": [
+  {
+   "id": "ws01",
+   "kind": "workstation",
+   "label": "WS01",
+   "ip": "192.168.50.50"
+  },
+  {
+   "id": "dc01",
+   "kind": "dc",
+   "label": "DC01 (KDC)",
+   "ip": "192.168.50.10"
+  },
+  {
+   "id": "fs01",
+   "kind": "member-server",
+   "label": "FS01",
+   "ip": "192.168.50.20"
+  }
+ ],
+ "legend": [
+  [
+   "teal",
+   "SMB2 requests from WS01"
+  ],
+  [
+   "violet",
+   "SMB2 responses from FS01"
+  ]
+ ],
+ "overview": {
+  "full": "Kerberos AP exchange inside SMB2 SESSION_SETUP (RFC 4120 §3.2, RFC 4178 SPNEGO, MS-SMB2)",
+  "description": "WS01 connects to FS01 over SMB, presents the service ticket inside SPNEGO, and FS01 proves it could open it. From then on SMB messages are signed with a key derived from session key 2.",
+  "facts": [
+   [
+    "Port",
+    "TCP 445"
+   ],
+   [
+    "Messages",
+    "NEGOTIATE, SESSION_SETUP (AP-REQ/AP-REP), TREE_CONNECT"
+   ],
+   [
+    "Security",
+    "SPNEGO → Kerberos"
+   ],
+   [
+    "Spec",
+    "MS-SMB2, RFC 4178, RFC 4120"
+   ],
+   [
+    "Target event",
+    "4624 logon on FS01 (package: Kerberos)"
+   ]
+  ]
+ },
+ "steps": [
+  {
+   "title": "Agree on a version",
+   "desc": "WS01 and FS01 settle on SMB 3.1.1.",
+   "detail": "A new connection still opens with an old SMB1-style hello offering NT LM 0.12, SMB 2.002, SMB 2.???. FS01 answers in SMB2 (SMB2 wildcard), and WS01 sends a real SMB2 NEGOTIATE listing SMB 2.0.2, SMB 2.1, SMB 3.0, SMB 3.0.2, SMB 3.1.1. FS01 picks the newest both support, and its response carries a SPNEGO hint: NEGOEX, Kerberos 5 (Microsoft OID), Kerberos 5, Kerberos user-to-user, NTLMSSP. (In this capture the connection was first used briefly by the administrator session that ran the test, then alice signed in on it.)",
+   "facts": [
+    [
+     "Offered",
+     "SMB 2.0.2, SMB 2.1, SMB 3.0, SMB 3.0.2, SMB 3.1.1"
+    ],
+    [
+     "Chosen",
+     "SMB 3.1.1"
+    ],
+    [
+     "Auth offered",
+     "NEGOEX, Kerberos 5 (Microsoft OID), Kerberos 5, Kerberos user-to-user, NTLMSSP"
+    ]
+   ],
+   "events": [
+    {
+     "from": "ws01",
+     "to": "fs01",
+     "color": "teal",
+     "label": "SMB1 hello",
+     "lines": [
+      "old-style hello",
+      "offering SMB 2.x"
+     ],
+     "time": 2.808499,
+     "src": "192.168.50.50",
+     "dst": "192.168.50.20",
+     "proto": "SMB",
+     "info": "SMB1 NEGOTIATE Request",
+     "len": 127,
+     "bytes": "00155d006c0200155d006c030800450000718f94400080060000c0a83232c0a83214e10d01bd3449f737068d1888501800ffe5fa000000000045ff534d4272000000001853c8000000000000000000000000fffffffe00000000002200024e54204c4d20302e31320002534d4220322e3030320002534d4220322e3f3f3f00",
+     "fields": [
+      {
+       "path": "eth",
+       "label": "Ethernet II",
+       "offset": 0,
+       "length": 14,
+       "value": "00:15:5d:00:6c:03 → 00:15:5d:00:6c:02",
+       "note": "Link layer: the frame as it crossed the virtual switch.",
+       "depth": 0
+      },
+      {
+       "path": "eth.dst",
+       "label": "Destination MAC",
+       "offset": 0,
+       "length": 6,
+       "value": "00:15:5d:00:6c:02",
+       "note": "Hardware address of the next hop. 00:15:5d is the Hyper-V prefix.",
+       "depth": 1
+      },
+      {
+       "path": "eth.src",
+       "label": "Source MAC",
+       "offset": 6,
+       "length": 6,
+       "value": "00:15:5d:00:6c:03",
+       "note": "Hardware address of the sender's virtual NIC.",
+       "depth": 1
+      },
+      {
+       "path": "eth.type",
+       "label": "EtherType",
+       "offset": 12,
+       "length": 2,
+       "value": "0x0800",
+       "note": "0x0800 means an IPv4 packet follows.",
+       "depth": 1
+      },
+      {
+       "path": "ip",
+       "label": "Internet Protocol v4",
+       "offset": 14,
+       "length": 20,
+       "value": "192.168.50.50 → 192.168.50.20",
+       "note": "Network layer: which host sent it and which host it is for.",
+       "depth": 0
+      },
+      {
+       "path": "ip.len",
+       "label": "Total length",
+       "offset": 16,
+       "length": 2,
+       "value": "113",
+       "note": "Bytes in this IP packet, header included.",
+       "depth": 1
+      },
+      {
+       "path": "ip.ttl",
+       "label": "Time to live",
+       "offset": 22,
+       "length": 1,
+       "value": "128",
+       "note": "Hop limit. Windows starts at 128.",
+       "depth": 1
+      },
+      {
+       "path": "ip.proto",
+       "label": "Protocol",
+       "offset": 23,
+       "length": 1,
+       "value": "6 (TCP)",
+       "note": "Which transport protocol is inside.",
+       "depth": 1
+      },
+      {
+       "path": "ip.src",
+       "label": "Source address",
+       "offset": 26,
+       "length": 4,
+       "value": "192.168.50.50",
+       "note": "Lab address of the sender.",
+       "depth": 1
+      },
+      {
+       "path": "ip.dst",
+       "label": "Destination address",
+       "offset": 30,
+       "length": 4,
+       "value": "192.168.50.20",
+       "note": "Lab address of the receiver.",
+       "depth": 1
+      },
+      {
+       "path": "tcp",
+       "label": "Transmission Control Protocol",
+       "offset": 34,
+       "length": 20,
+       "value": "57613 → 445 [PSH, ACK]",
+       "note": "Transport layer: a reliable, ordered byte stream.",
+       "depth": 0
+      },
+      {
+       "path": "tcp.srcport",
+       "label": "Source port",
+       "offset": 34,
+       "length": 2,
+       "value": "57613",
+       "note": "Ephemeral port chosen by the client.",
+       "depth": 1
+      },
+      {
+       "path": "tcp.dstport",
+       "label": "Destination port",
+       "offset": 36,
+       "length": 2,
+       "value": "445",
+       "note": "Port 445 is SMB (file sharing).",
+       "depth": 1
+      },
+      {
+       "path": "tcp.seq",
+       "label": "Sequence number",
+       "offset": 38,
+       "length": 4,
+       "value": "877262647",
+       "note": "Position of this data in the stream. Random start, so it differs in every capture.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.ack",
+       "label": "Acknowledgment number",
+       "offset": 42,
+       "length": 4,
+       "value": "109910152",
+       "note": "Next byte expected from the other side.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.flags",
+       "label": "Flags",
+       "offset": 47,
+       "length": 1,
+       "value": "PSH, ACK",
+       "note": "PSH: hand the data to the application now. ACK: the acknowledgment number is valid.",
+       "depth": 1
+      },
+      {
+       "path": "nbss",
+       "label": "NetBIOS Session Service",
+       "offset": 54,
+       "length": 4,
+       "value": "length 69",
+       "note": "A 4-byte length header in front of each SMB message on TCP 445.",
+       "depth": 0
+      },
+      {
+       "path": "smb",
+       "label": "SMB1 NEGOTIATE Request",
+       "offset": 58,
+       "length": 69,
+       "value": "SMB1 NEGOTIATE",
+       "note": "Old SMB1 framing, used here only as an opening handshake. The SMB1 protocol itself is not installed.",
+       "depth": 0
+      },
+      {
+       "path": "smb.protocol",
+       "label": "Protocol",
+       "offset": 58,
+       "length": 4,
+       "value": "\\xFFSMB",
+       "note": "Magic bytes of SMB1.",
+       "depth": 1
+      },
+      {
+       "path": "smb.command",
+       "label": "Command",
+       "offset": 62,
+       "length": 1,
+       "value": "0x72 (NEGOTIATE)",
+       "note": "Which SMB1 operation.",
+       "depth": 1
+      },
+      {
+       "path": "smb.negotiate.dialects",
+       "label": "Dialects",
+       "offset": 93,
+       "length": 34,
+       "value": "NT LM 0.12, SMB 2.002, SMB 2.???",
+       "note": "Dialect names offered. \"SMB 2.002\" and \"SMB 2.???\" tell an SMB2 server to reply in SMB2.",
+       "depth": 1
+      }
+     ],
+     "layers": [
+      {
+       "name": "Ethernet",
+       "length": 14
+      },
+      {
+       "name": "IPv4",
+       "length": 20
+      },
+      {
+       "name": "TCP",
+       "length": 20
+      },
+      {
+       "name": "SMB",
+       "length": 73
+      }
+     ],
+     "transport": "TCP",
+     "source": {
+      "pcap": "ws01.pcapng",
+      "frame": 62
+     }
+    },
+    {
+     "from": "fs01",
+     "to": "ws01",
+     "color": "violet",
+     "label": "NEGOTIATE resp",
+     "lines": [
+      "reply in SMB2",
+      "wildcard 2.??"
+     ],
+     "time": 2.815925,
+     "src": "192.168.50.20",
+     "dst": "192.168.50.50",
+     "proto": "SMB2",
+     "info": "NEGOTIATE Response",
+     "len": 306,
+     "bytes": "00155d006c0300155d006c020800450001245a5b40008006b9e1c0a83214c0a8323201bde10d068d18883449f780501800ffb32d0000000000f8fe534d4240000000000000000000010001000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000041000100ff020000ca9457bfbb4e544abde28549c147da580700000000008000000080000000800072fc1a40b38bdd0100000000000000008000780000000000607606062b0601050502a06c306aa03c303a060a2b06010401823702021e06092a864882f71201020206092a864886f712010202060a2a864886f71201020203060a2b06010401823702020aa32a3028a0261b246e6f745f646566696e65645f696e5f5246433431373840706c656173655f69676e6f7265",
+     "fields": [
+      {
+       "path": "eth",
+       "label": "Ethernet II",
+       "offset": 0,
+       "length": 14,
+       "value": "00:15:5d:00:6c:02 → 00:15:5d:00:6c:03",
+       "note": "Link layer: the frame as it crossed the virtual switch.",
+       "depth": 0
+      },
+      {
+       "path": "eth.dst",
+       "label": "Destination MAC",
+       "offset": 0,
+       "length": 6,
+       "value": "00:15:5d:00:6c:03",
+       "note": "Hardware address of the next hop. 00:15:5d is the Hyper-V prefix.",
+       "depth": 1
+      },
+      {
+       "path": "eth.src",
+       "label": "Source MAC",
+       "offset": 6,
+       "length": 6,
+       "value": "00:15:5d:00:6c:02",
+       "note": "Hardware address of the sender's virtual NIC.",
+       "depth": 1
+      },
+      {
+       "path": "eth.type",
+       "label": "EtherType",
+       "offset": 12,
+       "length": 2,
+       "value": "0x0800",
+       "note": "0x0800 means an IPv4 packet follows.",
+       "depth": 1
+      },
+      {
+       "path": "ip",
+       "label": "Internet Protocol v4",
+       "offset": 14,
+       "length": 20,
+       "value": "192.168.50.20 → 192.168.50.50",
+       "note": "Network layer: which host sent it and which host it is for.",
+       "depth": 0
+      },
+      {
+       "path": "ip.len",
+       "label": "Total length",
+       "offset": 16,
+       "length": 2,
+       "value": "292",
+       "note": "Bytes in this IP packet, header included.",
+       "depth": 1
+      },
+      {
+       "path": "ip.ttl",
+       "label": "Time to live",
+       "offset": 22,
+       "length": 1,
+       "value": "128",
+       "note": "Hop limit. Windows starts at 128.",
+       "depth": 1
+      },
+      {
+       "path": "ip.proto",
+       "label": "Protocol",
+       "offset": 23,
+       "length": 1,
+       "value": "6 (TCP)",
+       "note": "Which transport protocol is inside.",
+       "depth": 1
+      },
+      {
+       "path": "ip.src",
+       "label": "Source address",
+       "offset": 26,
+       "length": 4,
+       "value": "192.168.50.20",
+       "note": "Lab address of the sender.",
+       "depth": 1
+      },
+      {
+       "path": "ip.dst",
+       "label": "Destination address",
+       "offset": 30,
+       "length": 4,
+       "value": "192.168.50.50",
+       "note": "Lab address of the receiver.",
+       "depth": 1
+      },
+      {
+       "path": "tcp",
+       "label": "Transmission Control Protocol",
+       "offset": 34,
+       "length": 20,
+       "value": "445 → 57613 [PSH, ACK]",
+       "note": "Transport layer: a reliable, ordered byte stream.",
+       "depth": 0
+      },
+      {
+       "path": "tcp.srcport",
+       "label": "Source port",
+       "offset": 34,
+       "length": 2,
+       "value": "445",
+       "note": "Port 445 is SMB (file sharing).",
+       "depth": 1
+      },
+      {
+       "path": "tcp.dstport",
+       "label": "Destination port",
+       "offset": 36,
+       "length": 2,
+       "value": "57613",
+       "note": "Ephemeral port chosen by the client.",
+       "depth": 1
+      },
+      {
+       "path": "tcp.seq",
+       "label": "Sequence number",
+       "offset": 38,
+       "length": 4,
+       "value": "109910152",
+       "note": "Position of this data in the stream. Random start, so it differs in every capture.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.ack",
+       "label": "Acknowledgment number",
+       "offset": 42,
+       "length": 4,
+       "value": "877262720",
+       "note": "Next byte expected from the other side.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.flags",
+       "label": "Flags",
+       "offset": 47,
+       "length": 1,
+       "value": "PSH, ACK",
+       "note": "PSH: hand the data to the application now. ACK: the acknowledgment number is valid.",
+       "depth": 1
+      },
+      {
+       "path": "nbss",
+       "label": "NetBIOS Session Service",
+       "offset": 54,
+       "length": 4,
+       "value": "length 248",
+       "note": "A 4-byte length header in front of each SMB message on TCP 445.",
+       "depth": 0
+      },
+      {
+       "path": "smb2",
+       "label": "SMB2 NEGOTIATE Response",
+       "offset": 58,
+       "length": 248,
+       "value": "NEGOTIATE Response",
+       "note": "Server Message Block version 2/3: Windows file sharing.",
+       "depth": 0
+      },
+      {
+       "path": "smb2.header",
+       "label": "SMB2 header",
+       "offset": 58,
+       "length": 64,
+       "value": "64 bytes",
+       "note": "Fixed-size header on every SMB2 message.",
+       "depth": 1
+      },
+      {
+       "path": "smb2.protocol",
+       "label": "ProtocolId",
+       "offset": 58,
+       "length": 4,
+       "value": "\\xFESMB",
+       "note": "Magic bytes that mark SMB2 and later.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.status",
+       "label": "Status",
+       "offset": 66,
+       "length": 4,
+       "value": "0x00000000 (STATUS_SUCCESS)",
+       "note": "NT status code of the result.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.command",
+       "label": "Command",
+       "offset": 70,
+       "length": 2,
+       "value": "0 (NEGOTIATE)",
+       "note": "Which SMB operation this is.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.flags",
+       "label": "Flags",
+       "offset": 74,
+       "length": 4,
+       "value": "response",
+       "note": "Header flags.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.message-id",
+       "label": "MessageId",
+       "offset": 82,
+       "length": 8,
+       "value": "0",
+       "note": "Matches a response to its request.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.session-id",
+       "label": "SessionId",
+       "offset": 98,
+       "length": 8,
+       "value": "0x0000000000000000",
+       "note": "Identifies the authenticated session. Chosen by the server, so it differs every time.",
+       "depth": 2,
+       "example": true
+      },
+      {
+       "path": "smb2.signature",
+       "label": "Signature",
+       "offset": 106,
+       "length": 16,
+       "value": "zero (unsigned)",
+       "note": "Not signed yet: there is no session key until authentication finishes.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.negotiate.dialect",
+       "label": "DialectRevision",
+       "offset": 126,
+       "length": 2,
+       "value": "SMB2 wildcard",
+       "note": "The version the server picked: the newest both sides support.",
+       "depth": 1
+      },
+      {
+       "path": "smb2.negotiate.security-blob",
+       "label": "Security blob",
+       "offset": 186,
+       "length": 120,
+       "value": "SPNEGO / GSS-API",
+       "note": "Authentication token carried inside SMB. SPNEGO lets the two sides pick Kerberos or NTLM.",
+       "depth": 1
+      },
+      {
+       "path": "smb2.negotiate.security-blob.oid",
+       "label": "GSS mechanism",
+       "offset": 188,
+       "length": 8,
+       "value": "1.3.6.1.5.5.2 (SPNEGO)",
+       "note": "Says the token is SPNEGO.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.negotiate.security-blob.mechTypes",
+       "label": "mechTypes",
+       "offset": 200,
+       "length": 62,
+       "value": "NEGOEX, Kerberos 5 (Microsoft OID), Kerberos 5, Kerberos user-to-user, NTLMSSP",
+       "note": "Mechanisms offered, best first. Kerberos first means NTLM is only a fallback.",
+       "depth": 2
+      }
+     ],
+     "layers": [
+      {
+       "name": "Ethernet",
+       "length": 14
+      },
+      {
+       "name": "IPv4",
+       "length": 20
+      },
+      {
+       "name": "TCP",
+       "length": 20
+      },
+      {
+       "name": "SMB2",
+       "length": 252
+      }
+     ],
+     "transport": "TCP",
+     "source": {
+      "pcap": "ws01.pcapng",
+      "frame": 63
+     }
+    },
+    {
+     "from": "ws01",
+     "to": "fs01",
+     "color": "teal",
+     "label": "NEGOTIATE",
+     "lines": [
+      "which SMB versions",
+      "do you speak?"
+     ],
+     "time": 2.816058,
+     "src": "192.168.50.50",
+     "dst": "192.168.50.20",
+     "proto": "SMB2",
+     "info": "NEGOTIATE Request",
+     "len": 350,
+     "bytes": "00155d006c0200155d006c030800450001508f95400080060000c0a83232c0a83214e10d01bd3449f780068d1984501800ffe6d9000000000124fe534d4240000000000000000000000000000000000000000100000000000000fffe0000000000000000000000000000000000000000000000000000000000002400050002000000ff0000002ffad851a6f7f111857100155d006c0370000000060000000202100200030203110300000100260000000000010020000100f1975ba552c10142d469e7498135abe1f705fa1edf843c88da88c01166c398d6000002000a00000000000400020001000400030000000000000003001200000000000500000001000000040002000300010005000000000000000800080000000000030002000100000005001a000000000066007300300031002e0063006f00720070002e006c006100620000000000000007000c0000000000020000000000000001000200",
+     "fields": [
+      {
+       "path": "eth",
+       "label": "Ethernet II",
+       "offset": 0,
+       "length": 14,
+       "value": "00:15:5d:00:6c:03 → 00:15:5d:00:6c:02",
+       "note": "Link layer: the frame as it crossed the virtual switch.",
+       "depth": 0
+      },
+      {
+       "path": "eth.dst",
+       "label": "Destination MAC",
+       "offset": 0,
+       "length": 6,
+       "value": "00:15:5d:00:6c:02",
+       "note": "Hardware address of the next hop. 00:15:5d is the Hyper-V prefix.",
+       "depth": 1
+      },
+      {
+       "path": "eth.src",
+       "label": "Source MAC",
+       "offset": 6,
+       "length": 6,
+       "value": "00:15:5d:00:6c:03",
+       "note": "Hardware address of the sender's virtual NIC.",
+       "depth": 1
+      },
+      {
+       "path": "eth.type",
+       "label": "EtherType",
+       "offset": 12,
+       "length": 2,
+       "value": "0x0800",
+       "note": "0x0800 means an IPv4 packet follows.",
+       "depth": 1
+      },
+      {
+       "path": "ip",
+       "label": "Internet Protocol v4",
+       "offset": 14,
+       "length": 20,
+       "value": "192.168.50.50 → 192.168.50.20",
+       "note": "Network layer: which host sent it and which host it is for.",
+       "depth": 0
+      },
+      {
+       "path": "ip.len",
+       "label": "Total length",
+       "offset": 16,
+       "length": 2,
+       "value": "336",
+       "note": "Bytes in this IP packet, header included.",
+       "depth": 1
+      },
+      {
+       "path": "ip.ttl",
+       "label": "Time to live",
+       "offset": 22,
+       "length": 1,
+       "value": "128",
+       "note": "Hop limit. Windows starts at 128.",
+       "depth": 1
+      },
+      {
+       "path": "ip.proto",
+       "label": "Protocol",
+       "offset": 23,
+       "length": 1,
+       "value": "6 (TCP)",
+       "note": "Which transport protocol is inside.",
+       "depth": 1
+      },
+      {
+       "path": "ip.src",
+       "label": "Source address",
+       "offset": 26,
+       "length": 4,
+       "value": "192.168.50.50",
+       "note": "Lab address of the sender.",
+       "depth": 1
+      },
+      {
+       "path": "ip.dst",
+       "label": "Destination address",
+       "offset": 30,
+       "length": 4,
+       "value": "192.168.50.20",
+       "note": "Lab address of the receiver.",
+       "depth": 1
+      },
+      {
+       "path": "tcp",
+       "label": "Transmission Control Protocol",
+       "offset": 34,
+       "length": 20,
+       "value": "57613 → 445 [PSH, ACK]",
+       "note": "Transport layer: a reliable, ordered byte stream.",
+       "depth": 0
+      },
+      {
+       "path": "tcp.srcport",
+       "label": "Source port",
+       "offset": 34,
+       "length": 2,
+       "value": "57613",
+       "note": "Ephemeral port chosen by the client.",
+       "depth": 1
+      },
+      {
+       "path": "tcp.dstport",
+       "label": "Destination port",
+       "offset": 36,
+       "length": 2,
+       "value": "445",
+       "note": "Port 445 is SMB (file sharing).",
+       "depth": 1
+      },
+      {
+       "path": "tcp.seq",
+       "label": "Sequence number",
+       "offset": 38,
+       "length": 4,
+       "value": "877262720",
+       "note": "Position of this data in the stream. Random start, so it differs in every capture.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.ack",
+       "label": "Acknowledgment number",
+       "offset": 42,
+       "length": 4,
+       "value": "109910404",
+       "note": "Next byte expected from the other side.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.flags",
+       "label": "Flags",
+       "offset": 47,
+       "length": 1,
+       "value": "PSH, ACK",
+       "note": "PSH: hand the data to the application now. ACK: the acknowledgment number is valid.",
+       "depth": 1
+      },
+      {
+       "path": "nbss",
+       "label": "NetBIOS Session Service",
+       "offset": 54,
+       "length": 4,
+       "value": "length 292",
+       "note": "A 4-byte length header in front of each SMB message on TCP 445.",
+       "depth": 0
+      },
+      {
+       "path": "smb2",
+       "label": "SMB2 NEGOTIATE Request",
+       "offset": 58,
+       "length": 292,
+       "value": "NEGOTIATE Request",
+       "note": "Server Message Block version 2/3: Windows file sharing.",
+       "depth": 0
+      },
+      {
+       "path": "smb2.header",
+       "label": "SMB2 header",
+       "offset": 58,
+       "length": 64,
+       "value": "64 bytes",
+       "note": "Fixed-size header on every SMB2 message.",
+       "depth": 1
+      },
+      {
+       "path": "smb2.protocol",
+       "label": "ProtocolId",
+       "offset": 58,
+       "length": 4,
+       "value": "\\xFESMB",
+       "note": "Magic bytes that mark SMB2 and later.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.status",
+       "label": "Status",
+       "offset": 66,
+       "length": 4,
+       "value": "0x00000000 (STATUS_SUCCESS)",
+       "note": "NT status code of the result.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.command",
+       "label": "Command",
+       "offset": 70,
+       "length": 2,
+       "value": "0 (NEGOTIATE)",
+       "note": "Which SMB operation this is.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.flags",
+       "label": "Flags",
+       "offset": 74,
+       "length": 4,
+       "value": "none",
+       "note": "Header flags.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.message-id",
+       "label": "MessageId",
+       "offset": 82,
+       "length": 8,
+       "value": "1",
+       "note": "Matches a response to its request.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.session-id",
+       "label": "SessionId",
+       "offset": 98,
+       "length": 8,
+       "value": "0x0000000000000000",
+       "note": "Identifies the authenticated session. Chosen by the server, so it differs every time.",
+       "depth": 2,
+       "example": true
+      },
+      {
+       "path": "smb2.signature",
+       "label": "Signature",
+       "offset": 106,
+       "length": 16,
+       "value": "zero (unsigned)",
+       "note": "Not signed yet: there is no session key until authentication finishes.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.negotiate.dialects",
+       "label": "Dialects",
+       "offset": 158,
+       "length": 10,
+       "value": "SMB 2.0.2, SMB 2.1, SMB 3.0, SMB 3.0.2, SMB 3.1.1",
+       "note": "SMB versions the client can speak.",
+       "depth": 1
+      }
+     ],
+     "layers": [
+      {
+       "name": "Ethernet",
+       "length": 14
+      },
+      {
+       "name": "IPv4",
+       "length": 20
+      },
+      {
+       "name": "TCP",
+       "length": 20
+      },
+      {
+       "name": "SMB2",
+       "length": 296
+      }
+     ],
+     "transport": "TCP",
+     "source": {
+      "pcap": "ws01.pcapng",
+      "frame": 64
+     }
+    },
+    {
+     "from": "fs01",
+     "to": "ws01",
+     "color": "violet",
+     "label": "NEGOTIATE resp",
+     "lines": [
+      "SMB 3.1.1",
+      "Kerberos accepted"
+     ],
+     "time": 2.816476,
+     "src": "192.168.50.20",
+     "dst": "192.168.50.50",
+     "proto": "SMB2",
+     "info": "NEGOTIATE Response",
+     "len": 430,
+     "bytes": "00155d006c0300155d006c020800450001a05a5c40008006b964c0a83214c0a8323201bde10d068d19843449f8a8501800feb74e000000000174fe534d4240000000000000000000010001000000000000000100000000000000fffe0000000000000000000000000000000000000000000000000000000000004100010011030500ca9457bfbb4e544abde28549c147da58af00000000008000000080000000800072fc1a40b38bdd01000000000000000080007800f8000000607606062b0601050502a06c306aa03c303a060a2b06010401823702021e06092a864882f71201020206092a864886f712010202060a2a864886f71201020203060a2b06010401823702020aa32a3028a0261b246e6f745f646566696e65645f696e5f5246433431373840706c656173655f69676e6f72650100260000000000010020000100cf277d7fc3f7f035adb3f6cf98a75e358050971d4d485396c21598617fd580f30000020004000000000001000200000000000800040000000000010002000000000007000c00000000000200000000000000010002000000000003000c0000000000020000000100000002000400",
+     "fields": [
+      {
+       "path": "eth",
+       "label": "Ethernet II",
+       "offset": 0,
+       "length": 14,
+       "value": "00:15:5d:00:6c:02 → 00:15:5d:00:6c:03",
+       "note": "Link layer: the frame as it crossed the virtual switch.",
+       "depth": 0
+      },
+      {
+       "path": "eth.dst",
+       "label": "Destination MAC",
+       "offset": 0,
+       "length": 6,
+       "value": "00:15:5d:00:6c:03",
+       "note": "Hardware address of the next hop. 00:15:5d is the Hyper-V prefix.",
+       "depth": 1
+      },
+      {
+       "path": "eth.src",
+       "label": "Source MAC",
+       "offset": 6,
+       "length": 6,
+       "value": "00:15:5d:00:6c:02",
+       "note": "Hardware address of the sender's virtual NIC.",
+       "depth": 1
+      },
+      {
+       "path": "eth.type",
+       "label": "EtherType",
+       "offset": 12,
+       "length": 2,
+       "value": "0x0800",
+       "note": "0x0800 means an IPv4 packet follows.",
+       "depth": 1
+      },
+      {
+       "path": "ip",
+       "label": "Internet Protocol v4",
+       "offset": 14,
+       "length": 20,
+       "value": "192.168.50.20 → 192.168.50.50",
+       "note": "Network layer: which host sent it and which host it is for.",
+       "depth": 0
+      },
+      {
+       "path": "ip.len",
+       "label": "Total length",
+       "offset": 16,
+       "length": 2,
+       "value": "416",
+       "note": "Bytes in this IP packet, header included.",
+       "depth": 1
+      },
+      {
+       "path": "ip.ttl",
+       "label": "Time to live",
+       "offset": 22,
+       "length": 1,
+       "value": "128",
+       "note": "Hop limit. Windows starts at 128.",
+       "depth": 1
+      },
+      {
+       "path": "ip.proto",
+       "label": "Protocol",
+       "offset": 23,
+       "length": 1,
+       "value": "6 (TCP)",
+       "note": "Which transport protocol is inside.",
+       "depth": 1
+      },
+      {
+       "path": "ip.src",
+       "label": "Source address",
+       "offset": 26,
+       "length": 4,
+       "value": "192.168.50.20",
+       "note": "Lab address of the sender.",
+       "depth": 1
+      },
+      {
+       "path": "ip.dst",
+       "label": "Destination address",
+       "offset": 30,
+       "length": 4,
+       "value": "192.168.50.50",
+       "note": "Lab address of the receiver.",
+       "depth": 1
+      },
+      {
+       "path": "tcp",
+       "label": "Transmission Control Protocol",
+       "offset": 34,
+       "length": 20,
+       "value": "445 → 57613 [PSH, ACK]",
+       "note": "Transport layer: a reliable, ordered byte stream.",
+       "depth": 0
+      },
+      {
+       "path": "tcp.srcport",
+       "label": "Source port",
+       "offset": 34,
+       "length": 2,
+       "value": "445",
+       "note": "Port 445 is SMB (file sharing).",
+       "depth": 1
+      },
+      {
+       "path": "tcp.dstport",
+       "label": "Destination port",
+       "offset": 36,
+       "length": 2,
+       "value": "57613",
+       "note": "Ephemeral port chosen by the client.",
+       "depth": 1
+      },
+      {
+       "path": "tcp.seq",
+       "label": "Sequence number",
+       "offset": 38,
+       "length": 4,
+       "value": "109910404",
+       "note": "Position of this data in the stream. Random start, so it differs in every capture.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.ack",
+       "label": "Acknowledgment number",
+       "offset": 42,
+       "length": 4,
+       "value": "877263016",
+       "note": "Next byte expected from the other side.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.flags",
+       "label": "Flags",
+       "offset": 47,
+       "length": 1,
+       "value": "PSH, ACK",
+       "note": "PSH: hand the data to the application now. ACK: the acknowledgment number is valid.",
+       "depth": 1
+      },
+      {
+       "path": "nbss",
+       "label": "NetBIOS Session Service",
+       "offset": 54,
+       "length": 4,
+       "value": "length 372",
+       "note": "A 4-byte length header in front of each SMB message on TCP 445.",
+       "depth": 0
+      },
+      {
+       "path": "smb2",
+       "label": "SMB2 NEGOTIATE Response",
+       "offset": 58,
+       "length": 372,
+       "value": "NEGOTIATE Response",
+       "note": "Server Message Block version 2/3: Windows file sharing.",
+       "depth": 0
+      },
+      {
+       "path": "smb2.header",
+       "label": "SMB2 header",
+       "offset": 58,
+       "length": 64,
+       "value": "64 bytes",
+       "note": "Fixed-size header on every SMB2 message.",
+       "depth": 1
+      },
+      {
+       "path": "smb2.protocol",
+       "label": "ProtocolId",
+       "offset": 58,
+       "length": 4,
+       "value": "\\xFESMB",
+       "note": "Magic bytes that mark SMB2 and later.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.status",
+       "label": "Status",
+       "offset": 66,
+       "length": 4,
+       "value": "0x00000000 (STATUS_SUCCESS)",
+       "note": "NT status code of the result.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.command",
+       "label": "Command",
+       "offset": 70,
+       "length": 2,
+       "value": "0 (NEGOTIATE)",
+       "note": "Which SMB operation this is.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.flags",
+       "label": "Flags",
+       "offset": 74,
+       "length": 4,
+       "value": "response",
+       "note": "Header flags.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.message-id",
+       "label": "MessageId",
+       "offset": 82,
+       "length": 8,
+       "value": "1",
+       "note": "Matches a response to its request.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.session-id",
+       "label": "SessionId",
+       "offset": 98,
+       "length": 8,
+       "value": "0x0000000000000000",
+       "note": "Identifies the authenticated session. Chosen by the server, so it differs every time.",
+       "depth": 2,
+       "example": true
+      },
+      {
+       "path": "smb2.signature",
+       "label": "Signature",
+       "offset": 106,
+       "length": 16,
+       "value": "zero (unsigned)",
+       "note": "Not signed yet: there is no session key until authentication finishes.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.negotiate.dialect",
+       "label": "DialectRevision",
+       "offset": 126,
+       "length": 2,
+       "value": "SMB 3.1.1",
+       "note": "The version the server picked: the newest both sides support.",
+       "depth": 1
+      },
+      {
+       "path": "smb2.negotiate.security-blob",
+       "label": "Security blob",
+       "offset": 186,
+       "length": 120,
+       "value": "SPNEGO / GSS-API",
+       "note": "Authentication token carried inside SMB. SPNEGO lets the two sides pick Kerberos or NTLM.",
+       "depth": 1
+      },
+      {
+       "path": "smb2.negotiate.security-blob.oid",
+       "label": "GSS mechanism",
+       "offset": 188,
+       "length": 8,
+       "value": "1.3.6.1.5.5.2 (SPNEGO)",
+       "note": "Says the token is SPNEGO.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.negotiate.security-blob.mechTypes",
+       "label": "mechTypes",
+       "offset": 200,
+       "length": 62,
+       "value": "NEGOEX, Kerberos 5 (Microsoft OID), Kerberos 5, Kerberos user-to-user, NTLMSSP",
+       "note": "Mechanisms offered, best first. Kerberos first means NTLM is only a fallback.",
+       "depth": 2
+      }
+     ],
+     "layers": [
+      {
+       "name": "Ethernet",
+       "length": 14
+      },
+      {
+       "name": "IPv4",
+       "length": 20
+      },
+      {
+       "name": "TCP",
+       "length": 20
+      },
+      {
+       "name": "SMB2",
+       "length": 376
+      }
+     ],
+     "transport": "TCP",
+     "source": {
+      "pcap": "ws01.pcapng",
+      "frame": 65
+     }
+    }
+   ]
+  },
+  {
+   "title": "Present the ticket (AP-REQ)",
+   "desc": "SESSION_SETUP carries the ticket for cifs/fs01.corp.lab.",
+   "detail": "Inside the SMB security blob is SPNEGO offering Kerberos 5 (Microsoft OID), Kerberos 5, NEGOEX, NTLMSSP, and inside that a Kerberos AP-REQ: the service ticket (locked with FS01's key) and an authenticator locked with session key 2. The ap-options say mutual-required.",
+   "facts": [
+    [
+     "Ticket for",
+     "cifs/fs01.corp.lab"
+    ],
+    [
+     "ap-options",
+     "mutual-required"
+    ],
+    [
+     "Authenticator",
+     "locked with session key 2"
+    ]
+   ],
+   "events": [
+    {
+     "from": "ws01",
+     "to": "fs01",
+     "color": "teal",
+     "label": "SESSION_SETUP",
+     "lines": [
+      "here is my ticket",
+      "and an authenticator"
+     ],
+     "time": 2.859453,
+     "src": "192.168.50.50",
+     "dst": "192.168.50.20",
+     "proto": "SMB2",
+     "info": "SESSION_SETUP Request (AP-REQ)",
+     "len": 1792,
+     "bytes": "00155d006c0200155d006c030800450000008fa3400080060000c0a83232c0a83214e10d01bd344a04a3068d20e4501800fde59d0000000006c6fe534d4240000100000000000100010010000000000000000c00000000000000fffe00000000000000000000000000000000000000000000000000000000000019000002010000000000000058006e0600000000000000006082066a06062b0601050502a082065e3082065aa030302e06092a864882f71201020206092a864886f712010202060a2b06010401823702021e060a2b06010401823702020aa2820624048206206082061c06092a864886f71201020201006e82060b30820607a003020105a10302010ea20703050020000000a38204bd618204b9308204b5a003020105a10a1b08434f52502e4c4142a220301ea003020102a11730151b04636966731b0d667330312e636f72702e6c6162a382047e3082047aa003020112a103020101a282046c04820468000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a482012f3082012ba003020112a28201220482011e00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+     "fields": [
+      {
+       "path": "eth",
+       "label": "Ethernet II",
+       "offset": 0,
+       "length": 14,
+       "value": "00:15:5d:00:6c:03 → 00:15:5d:00:6c:02",
+       "note": "Link layer: the frame as it crossed the virtual switch.",
+       "depth": 0
+      },
+      {
+       "path": "eth.dst",
+       "label": "Destination MAC",
+       "offset": 0,
+       "length": 6,
+       "value": "00:15:5d:00:6c:02",
+       "note": "Hardware address of the next hop. 00:15:5d is the Hyper-V prefix.",
+       "depth": 1
+      },
+      {
+       "path": "eth.src",
+       "label": "Source MAC",
+       "offset": 6,
+       "length": 6,
+       "value": "00:15:5d:00:6c:03",
+       "note": "Hardware address of the sender's virtual NIC.",
+       "depth": 1
+      },
+      {
+       "path": "eth.type",
+       "label": "EtherType",
+       "offset": 12,
+       "length": 2,
+       "value": "0x0800",
+       "note": "0x0800 means an IPv4 packet follows.",
+       "depth": 1
+      },
+      {
+       "path": "ip",
+       "label": "Internet Protocol v4",
+       "offset": 14,
+       "length": 20,
+       "value": "192.168.50.50 → 192.168.50.20",
+       "note": "Network layer: which host sent it and which host it is for.",
+       "depth": 0
+      },
+      {
+       "path": "ip.len",
+       "label": "Total length",
+       "offset": 16,
+       "length": 2,
+       "value": "0 (large send offload; 1778 bytes)",
+       "note": "Zero here because Windows used large send offload: it gave the virtual NIC one big packet, and the NIC splits it into normal-sized segments and fills in each length. The capture saw it before the split.",
+       "depth": 1
+      },
+      {
+       "path": "ip.ttl",
+       "label": "Time to live",
+       "offset": 22,
+       "length": 1,
+       "value": "128",
+       "note": "Hop limit. Windows starts at 128.",
+       "depth": 1
+      },
+      {
+       "path": "ip.proto",
+       "label": "Protocol",
+       "offset": 23,
+       "length": 1,
+       "value": "6 (TCP)",
+       "note": "Which transport protocol is inside.",
+       "depth": 1
+      },
+      {
+       "path": "ip.src",
+       "label": "Source address",
+       "offset": 26,
+       "length": 4,
+       "value": "192.168.50.50",
+       "note": "Lab address of the sender.",
+       "depth": 1
+      },
+      {
+       "path": "ip.dst",
+       "label": "Destination address",
+       "offset": 30,
+       "length": 4,
+       "value": "192.168.50.20",
+       "note": "Lab address of the receiver.",
+       "depth": 1
+      },
+      {
+       "path": "tcp",
+       "label": "Transmission Control Protocol",
+       "offset": 34,
+       "length": 20,
+       "value": "57613 → 445 [PSH, ACK]",
+       "note": "Transport layer: a reliable, ordered byte stream.",
+       "depth": 0
+      },
+      {
+       "path": "tcp.srcport",
+       "label": "Source port",
+       "offset": 34,
+       "length": 2,
+       "value": "57613",
+       "note": "Ephemeral port chosen by the client.",
+       "depth": 1
+      },
+      {
+       "path": "tcp.dstport",
+       "label": "Destination port",
+       "offset": 36,
+       "length": 2,
+       "value": "445",
+       "note": "Port 445 is SMB (file sharing).",
+       "depth": 1
+      },
+      {
+       "path": "tcp.seq",
+       "label": "Sequence number",
+       "offset": 38,
+       "length": 4,
+       "value": "877266083",
+       "note": "Position of this data in the stream. Random start, so it differs in every capture.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.ack",
+       "label": "Acknowledgment number",
+       "offset": 42,
+       "length": 4,
+       "value": "109912292",
+       "note": "Next byte expected from the other side.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.flags",
+       "label": "Flags",
+       "offset": 47,
+       "length": 1,
+       "value": "PSH, ACK",
+       "note": "PSH: hand the data to the application now. ACK: the acknowledgment number is valid.",
+       "depth": 1
+      },
+      {
+       "path": "nbss",
+       "label": "NetBIOS Session Service",
+       "offset": 54,
+       "length": 4,
+       "value": "length 1734",
+       "note": "A 4-byte length header in front of each SMB message on TCP 445.",
+       "depth": 0
+      },
+      {
+       "path": "smb2",
+       "label": "SMB2 SESSION_SETUP Request",
+       "offset": 58,
+       "length": 1734,
+       "value": "SESSION_SETUP Request",
+       "note": "Server Message Block version 2/3: Windows file sharing.",
+       "depth": 0
+      },
+      {
+       "path": "smb2.header",
+       "label": "SMB2 header",
+       "offset": 58,
+       "length": 64,
+       "value": "64 bytes",
+       "note": "Fixed-size header on every SMB2 message.",
+       "depth": 1
+      },
+      {
+       "path": "smb2.protocol",
+       "label": "ProtocolId",
+       "offset": 58,
+       "length": 4,
+       "value": "\\xFESMB",
+       "note": "Magic bytes that mark SMB2 and later.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.status",
+       "label": "Status",
+       "offset": 66,
+       "length": 4,
+       "value": "0x00000000 (STATUS_SUCCESS)",
+       "note": "NT status code of the result.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.command",
+       "label": "Command",
+       "offset": 70,
+       "length": 2,
+       "value": "1 (SESSION_SETUP)",
+       "note": "Which SMB operation this is.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.flags",
+       "label": "Flags",
+       "offset": 74,
+       "length": 4,
+       "value": "none",
+       "note": "Header flags.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.message-id",
+       "label": "MessageId",
+       "offset": 82,
+       "length": 8,
+       "value": "12",
+       "note": "Matches a response to its request.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.session-id",
+       "label": "SessionId",
+       "offset": 98,
+       "length": 8,
+       "value": "0x0000000000000000",
+       "note": "Identifies the authenticated session. Chosen by the server, so it differs every time.",
+       "depth": 2,
+       "example": true
+      },
+      {
+       "path": "smb2.signature",
+       "label": "Signature",
+       "offset": 106,
+       "length": 16,
+       "value": "zero (unsigned)",
+       "note": "Not signed yet: there is no session key until authentication finishes.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.session-setup.security-blob",
+       "label": "Security blob",
+       "offset": 146,
+       "length": 1646,
+       "value": "SPNEGO / GSS-API",
+       "note": "Authentication token carried inside SMB. SPNEGO lets the two sides pick Kerberos or NTLM.",
+       "depth": 1
+      },
+      {
+       "path": "smb2.session-setup.security-blob.oid",
+       "label": "GSS mechanism",
+       "offset": 150,
+       "length": 8,
+       "value": "1.3.6.1.5.5.2 (SPNEGO)",
+       "note": "Says the token is SPNEGO.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.session-setup.security-blob.mechTypes",
+       "label": "mechTypes",
+       "offset": 166,
+       "length": 50,
+       "value": "Kerberos 5 (Microsoft OID), Kerberos 5, NEGOEX, NTLMSSP",
+       "note": "Mechanisms offered, best first. Kerberos first means NTLM is only a fallback.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.session-setup.security-blob.mechToken",
+       "label": "Kerberos GSS token",
+       "offset": 224,
+       "length": 1568,
+       "value": "Kerberos 5",
+       "note": "GSS-API wrapper around a Kerberos message.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.session-setup.security-blob.mechToken.tok-id",
+       "label": "TOK_ID",
+       "offset": 239,
+       "length": 2,
+       "value": "0x0100 (KRB_AP_REQ)",
+       "note": "Which Kerberos message follows.",
+       "depth": 3
+      },
+      {
+       "path": "kerberos",
+       "label": "Kerberos AP-REQ",
+       "offset": 241,
+       "length": 1551,
+       "value": "AP-REQ",
+       "note": "Application request: the client presents the service ticket and an authenticator to the server.",
+       "depth": 3
+      },
+      {
+       "path": "kerberos.pvno",
+       "label": "pvno",
+       "offset": 249,
+       "length": 5,
+       "value": "5",
+       "note": "Protocol version: always 5.",
+       "depth": 4
+      },
+      {
+       "path": "kerberos.msg-type",
+       "label": "msg-type",
+       "offset": 254,
+       "length": 5,
+       "value": "14 (AP-REQ)",
+       "note": "14 = AP-REQ: presenting a ticket to a service.",
+       "depth": 4
+      },
+      {
+       "path": "kerberos.ap-options",
+       "label": "ap-options",
+       "offset": 259,
+       "length": 9,
+       "value": "mutual-required",
+       "note": "mutual-required: the client wants the server to prove itself in an AP-REP.",
+       "depth": 4
+      },
+      {
+       "path": "kerberos.ticket",
+       "label": "ticket",
+       "offset": 268,
+       "length": 1217,
+       "value": "for cifs/fs01.corp.lab",
+       "note": "A ticket for the file server. The client carries it but cannot read it.",
+       "depth": 4
+      },
+      {
+       "path": "kerberos.ticket.realm",
+       "label": "realm",
+       "offset": 285,
+       "length": 12,
+       "value": "CORP.LAB",
+       "note": "Realm that issued the ticket (the AD domain in capitals).",
+       "depth": 5
+      },
+      {
+       "path": "kerberos.ticket.sname",
+       "label": "sname",
+       "offset": 297,
+       "length": 34,
+       "value": "cifs/fs01.corp.lab",
+       "note": "Who the ticket is for.",
+       "depth": 5
+      },
+      {
+       "path": "kerberos.ticket.sname.name-type",
+       "label": "name-type",
+       "offset": 301,
+       "length": 5,
+       "value": "2 (NT-SRV-INST)",
+       "note": "A service instance: service/host.",
+       "depth": 6
+      },
+      {
+       "path": "kerberos.ticket.sname.name-string",
+       "label": "name-string",
+       "offset": 306,
+       "length": 25,
+       "value": "cifs/fs01.corp.lab",
+       "note": "The name parts, joined with \"/\".",
+       "depth": 6
+      },
+      {
+       "path": "kerberos.ticket.enc-part",
+       "label": "enc-part",
+       "offset": 331,
+       "length": 1154,
+       "value": "aes256-cts-hmac-sha1-96, kvno 1",
+       "note": "The ticket body: client name, times, the session key and the PAC. Locked with the service account's key.",
+       "depth": 5,
+       "lockedWith": "service-key"
+      },
+      {
+       "path": "kerberos.ticket.enc-part.etype",
+       "label": "etype",
+       "offset": 339,
+       "length": 5,
+       "value": "18 (aes256-cts-hmac-sha1-96)",
+       "note": "AES-256: the strong default in a modern domain.",
+       "depth": 6
+      },
+      {
+       "path": "kerberos.ticket.enc-part.kvno",
+       "label": "kvno",
+       "offset": 344,
+       "length": 5,
+       "value": "1",
+       "note": "Key version number: which version of the key was used. It goes up each time the password changes.",
+       "depth": 6
+      },
+      {
+       "path": "kerberos.ticket.enc-part.cipher",
+       "label": "cipher",
+       "offset": 357,
+       "length": 1128,
+       "value": "1128 bytes",
+       "note": "Ciphertext. Only the holder of the service account's key can open it, so the lesson shows it as ··.",
+       "depth": 6,
+       "opaque": true,
+       "lockedWith": "service-key"
+      },
+      {
+       "path": "kerberos.authenticator",
+       "label": "authenticator",
+       "offset": 1485,
+       "length": 307,
+       "value": "aes256-cts-hmac-sha1-96",
+       "note": "Client name and time, proving the client knows session key 2. Locked with session key 2 (service session key).",
+       "depth": 4,
+       "lockedWith": "session-key-2"
+      },
+      {
+       "path": "kerberos.authenticator.etype",
+       "label": "etype",
+       "offset": 1493,
+       "length": 5,
+       "value": "18 (aes256-cts-hmac-sha1-96)",
+       "note": "AES-256: the strong default in a modern domain.",
+       "depth": 5
+      },
+      {
+       "path": "kerberos.authenticator.cipher",
+       "label": "cipher",
+       "offset": 1506,
+       "length": 286,
+       "value": "286 bytes",
+       "note": "Ciphertext. Only the holder of session key 2 (service session key) can open it, so the lesson shows it as ··.",
+       "depth": 5,
+       "opaque": true,
+       "lockedWith": "session-key-2"
+      }
+     ],
+     "layers": [
+      {
+       "name": "Ethernet",
+       "length": 14
+      },
+      {
+       "name": "IPv4",
+       "length": 20
+      },
+      {
+       "name": "TCP",
+       "length": 20
+      },
+      {
+       "name": "SMB2",
+       "length": 1738
+      }
+     ],
+     "transport": "TCP",
+     "source": {
+      "pcap": "ws01.pcapng",
+      "frame": 172
+     }
+    }
+   ]
+  },
+  {
+   "title": "FS01 proves itself (AP-REP)",
+   "desc": "FS01 answers accept-completed with an AP-REP.",
+   "detail": "FS01 opened the ticket with its own key, found session key 2 inside, and checked the authenticator. Its AP-REP is locked with session key 2, which proves to WS01 that this really is FS01 (mutual authentication). No one asked the DC: the ticket alone was enough.",
+   "facts": [
+    [
+     "Result",
+     "0x00000000 (STATUS_SUCCESS)"
+    ],
+    [
+     "negState",
+     "accept-completed"
+    ]
+   ],
+   "events": [
+    {
+     "from": "fs01",
+     "to": "ws01",
+     "color": "violet",
+     "label": "SESSION_SETUP resp",
+     "lines": [
+      "AP-REP: I opened it",
+      "session established"
+     ],
+     "time": 2.860539,
+     "src": "192.168.50.20",
+     "dst": "192.168.50.50",
+     "proto": "SMB2",
+     "info": "SESSION_SETUP Response (AP-REP)",
+     "len": 314,
+     "bytes": "00155d006c0300155d006c0208004500012c5a6a40008006b9cac0a83214c0a8323201bde10d068d20e4344a0b6d501800ff35c8000000000100fe534d4240000100000000000100010019000000000000000c00000000000000fffe000000000000050000000008000000000000000000000000000000000000090000004800b800a181b53081b2a0030a0100a10b06092a864882f712010202a2819d04819a60819706092a864886f71201020202006f8187308184a003020105a10302010fa2783076a003020112a26f046d00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+     "fields": [
+      {
+       "path": "eth",
+       "label": "Ethernet II",
+       "offset": 0,
+       "length": 14,
+       "value": "00:15:5d:00:6c:02 → 00:15:5d:00:6c:03",
+       "note": "Link layer: the frame as it crossed the virtual switch.",
+       "depth": 0
+      },
+      {
+       "path": "eth.dst",
+       "label": "Destination MAC",
+       "offset": 0,
+       "length": 6,
+       "value": "00:15:5d:00:6c:03",
+       "note": "Hardware address of the next hop. 00:15:5d is the Hyper-V prefix.",
+       "depth": 1
+      },
+      {
+       "path": "eth.src",
+       "label": "Source MAC",
+       "offset": 6,
+       "length": 6,
+       "value": "00:15:5d:00:6c:02",
+       "note": "Hardware address of the sender's virtual NIC.",
+       "depth": 1
+      },
+      {
+       "path": "eth.type",
+       "label": "EtherType",
+       "offset": 12,
+       "length": 2,
+       "value": "0x0800",
+       "note": "0x0800 means an IPv4 packet follows.",
+       "depth": 1
+      },
+      {
+       "path": "ip",
+       "label": "Internet Protocol v4",
+       "offset": 14,
+       "length": 20,
+       "value": "192.168.50.20 → 192.168.50.50",
+       "note": "Network layer: which host sent it and which host it is for.",
+       "depth": 0
+      },
+      {
+       "path": "ip.len",
+       "label": "Total length",
+       "offset": 16,
+       "length": 2,
+       "value": "300",
+       "note": "Bytes in this IP packet, header included.",
+       "depth": 1
+      },
+      {
+       "path": "ip.ttl",
+       "label": "Time to live",
+       "offset": 22,
+       "length": 1,
+       "value": "128",
+       "note": "Hop limit. Windows starts at 128.",
+       "depth": 1
+      },
+      {
+       "path": "ip.proto",
+       "label": "Protocol",
+       "offset": 23,
+       "length": 1,
+       "value": "6 (TCP)",
+       "note": "Which transport protocol is inside.",
+       "depth": 1
+      },
+      {
+       "path": "ip.src",
+       "label": "Source address",
+       "offset": 26,
+       "length": 4,
+       "value": "192.168.50.20",
+       "note": "Lab address of the sender.",
+       "depth": 1
+      },
+      {
+       "path": "ip.dst",
+       "label": "Destination address",
+       "offset": 30,
+       "length": 4,
+       "value": "192.168.50.50",
+       "note": "Lab address of the receiver.",
+       "depth": 1
+      },
+      {
+       "path": "tcp",
+       "label": "Transmission Control Protocol",
+       "offset": 34,
+       "length": 20,
+       "value": "445 → 57613 [PSH, ACK]",
+       "note": "Transport layer: a reliable, ordered byte stream.",
+       "depth": 0
+      },
+      {
+       "path": "tcp.srcport",
+       "label": "Source port",
+       "offset": 34,
+       "length": 2,
+       "value": "445",
+       "note": "Port 445 is SMB (file sharing).",
+       "depth": 1
+      },
+      {
+       "path": "tcp.dstport",
+       "label": "Destination port",
+       "offset": 36,
+       "length": 2,
+       "value": "57613",
+       "note": "Ephemeral port chosen by the client.",
+       "depth": 1
+      },
+      {
+       "path": "tcp.seq",
+       "label": "Sequence number",
+       "offset": 38,
+       "length": 4,
+       "value": "109912292",
+       "note": "Position of this data in the stream. Random start, so it differs in every capture.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.ack",
+       "label": "Acknowledgment number",
+       "offset": 42,
+       "length": 4,
+       "value": "877267821",
+       "note": "Next byte expected from the other side.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.flags",
+       "label": "Flags",
+       "offset": 47,
+       "length": 1,
+       "value": "PSH, ACK",
+       "note": "PSH: hand the data to the application now. ACK: the acknowledgment number is valid.",
+       "depth": 1
+      },
+      {
+       "path": "nbss",
+       "label": "NetBIOS Session Service",
+       "offset": 54,
+       "length": 4,
+       "value": "length 256",
+       "note": "A 4-byte length header in front of each SMB message on TCP 445.",
+       "depth": 0
+      },
+      {
+       "path": "smb2",
+       "label": "SMB2 SESSION_SETUP Response",
+       "offset": 58,
+       "length": 256,
+       "value": "SESSION_SETUP Response",
+       "note": "Server Message Block version 2/3: Windows file sharing.",
+       "depth": 0
+      },
+      {
+       "path": "smb2.header",
+       "label": "SMB2 header",
+       "offset": 58,
+       "length": 64,
+       "value": "64 bytes",
+       "note": "Fixed-size header on every SMB2 message.",
+       "depth": 1
+      },
+      {
+       "path": "smb2.protocol",
+       "label": "ProtocolId",
+       "offset": 58,
+       "length": 4,
+       "value": "\\xFESMB",
+       "note": "Magic bytes that mark SMB2 and later.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.status",
+       "label": "Status",
+       "offset": 66,
+       "length": 4,
+       "value": "0x00000000 (STATUS_SUCCESS)",
+       "note": "NT status code of the result.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.command",
+       "label": "Command",
+       "offset": 70,
+       "length": 2,
+       "value": "1 (SESSION_SETUP)",
+       "note": "Which SMB operation this is.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.flags",
+       "label": "Flags",
+       "offset": 74,
+       "length": 4,
+       "value": "response, signed",
+       "note": "Signed: the Signature field is an HMAC made with a key derived from the Kerberos session key.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.message-id",
+       "label": "MessageId",
+       "offset": 82,
+       "length": 8,
+       "value": "12",
+       "note": "Matches a response to its request.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.session-id",
+       "label": "SessionId",
+       "offset": 98,
+       "length": 8,
+       "value": "0x0000080000000005",
+       "note": "Identifies the authenticated session. Chosen by the server, so it differs every time.",
+       "depth": 2,
+       "example": true
+      },
+      {
+       "path": "smb2.signature",
+       "label": "Signature",
+       "offset": 106,
+       "length": 16,
+       "value": "16 bytes",
+       "note": "Message signature. It depends on the session key, so the lesson shows it as ··.",
+       "depth": 2,
+       "opaque": true,
+       "lockedWith": "session-key-2"
+      },
+      {
+       "path": "smb2.session-setup.security-blob",
+       "label": "Security blob",
+       "offset": 130,
+       "length": 184,
+       "value": "SPNEGO / GSS-API",
+       "note": "Authentication token carried inside SMB. SPNEGO lets the two sides pick Kerberos or NTLM.",
+       "depth": 1
+      },
+      {
+       "path": "smb2.session-setup.security-blob.negState",
+       "label": "negState",
+       "offset": 136,
+       "length": 5,
+       "value": "accept-completed",
+       "note": "accept-completed: authentication finished successfully.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.session-setup.security-blob.supportedMech",
+       "label": "supportedMech",
+       "offset": 141,
+       "length": 13,
+       "value": "Kerberos 5 (Microsoft OID)",
+       "note": "The mechanism the server chose.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.session-setup.security-blob.responseToken",
+       "label": "Kerberos GSS token",
+       "offset": 160,
+       "length": 154,
+       "value": "Kerberos 5",
+       "note": "GSS-API wrapper around a Kerberos message.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.session-setup.security-blob.responseToken.tok-id",
+       "label": "TOK_ID",
+       "offset": 174,
+       "length": 2,
+       "value": "0x0200 (KRB_AP_REP)",
+       "note": "Which Kerberos message follows.",
+       "depth": 3
+      },
+      {
+       "path": "kerberos",
+       "label": "Kerberos AP-REP",
+       "offset": 176,
+       "length": 138,
+       "value": "AP-REP",
+       "note": "Application reply: the server proves it opened the ticket (mutual authentication).",
+       "depth": 3
+      },
+      {
+       "path": "kerberos.pvno",
+       "label": "pvno",
+       "offset": 182,
+       "length": 5,
+       "value": "5",
+       "note": "Protocol version: always 5.",
+       "depth": 4
+      },
+      {
+       "path": "kerberos.msg-type",
+       "label": "msg-type",
+       "offset": 187,
+       "length": 5,
+       "value": "15 (AP-REP)",
+       "note": "15 = AP-REP: the service proves it could open the ticket.",
+       "depth": 4
+      },
+      {
+       "path": "kerberos.enc-part",
+       "label": "enc-part",
+       "offset": 192,
+       "length": 122,
+       "value": "aes256-cts-hmac-sha1-96",
+       "note": "The client's timestamp sent back, which only the real server could decrypt. Locked with session key 2 (service session key).",
+       "depth": 4,
+       "lockedWith": "session-key-2"
+      },
+      {
+       "path": "kerberos.enc-part.etype",
+       "label": "etype",
+       "offset": 196,
+       "length": 5,
+       "value": "18 (aes256-cts-hmac-sha1-96)",
+       "note": "AES-256: the strong default in a modern domain.",
+       "depth": 5
+      },
+      {
+       "path": "kerberos.enc-part.cipher",
+       "label": "cipher",
+       "offset": 205,
+       "length": 109,
+       "value": "109 bytes",
+       "note": "Ciphertext. Only the holder of session key 2 (service session key) can open it, so the lesson shows it as ··.",
+       "depth": 5,
+       "opaque": true,
+       "lockedWith": "session-key-2"
+      }
+     ],
+     "layers": [
+      {
+       "name": "Ethernet",
+       "length": 14
+      },
+      {
+       "name": "IPv4",
+       "length": 20
+      },
+      {
+       "name": "TCP",
+       "length": 20
+      },
+      {
+       "name": "SMB2",
+       "length": 260
+      }
+     ],
+     "transport": "TCP",
+     "source": {
+      "pcap": "ws01.pcapng",
+      "frame": 175
+     }
+    }
+   ]
+  },
+  {
+   "title": "Signed from here on",
+   "desc": "WS01 opens \\\\fs01.corp.lab\\share, and the message is signed.",
+   "detail": "Now both sides hold session key 2, so they derive SMB signing keys from it. The TREE_CONNECT header flags show signed: the 16-byte signature proves the message was not tampered with on the way.",
+   "facts": [
+    [
+     "Share",
+     "\\\\fs01.corp.lab\\share"
+    ],
+    [
+     "Flags",
+     "signed"
+    ]
+   ],
+   "events": [
+    {
+     "from": "ws01",
+     "to": "fs01",
+     "color": "teal",
+     "label": "TREE_CONNECT",
+     "lines": [
+      "open \\\\fs01.corp.lab\\share",
+      "signed"
+     ],
+     "time": 2.860842,
+     "src": "192.168.50.50",
+     "dst": "192.168.50.20",
+     "proto": "SMB2",
+     "info": "TREE_CONNECT Request \\\\fs01.corp.lab\\share",
+     "len": 172,
+     "bytes": "00155d006c0200155d006c0308004500009e8fa5400080060000c0a83232c0a83214e10d01bd344a0b6d068d21e8501800fce627000000000072fe534d4240000100000000000300010018000000000000000d00000000000000fffe0000000000000500000000080000000000000000000000000000000000000900000048002a005c005c0066007300300031002e0063006f00720070002e006c00610062005c0073006800610072006500",
+     "fields": [
+      {
+       "path": "eth",
+       "label": "Ethernet II",
+       "offset": 0,
+       "length": 14,
+       "value": "00:15:5d:00:6c:03 → 00:15:5d:00:6c:02",
+       "note": "Link layer: the frame as it crossed the virtual switch.",
+       "depth": 0
+      },
+      {
+       "path": "eth.dst",
+       "label": "Destination MAC",
+       "offset": 0,
+       "length": 6,
+       "value": "00:15:5d:00:6c:02",
+       "note": "Hardware address of the next hop. 00:15:5d is the Hyper-V prefix.",
+       "depth": 1
+      },
+      {
+       "path": "eth.src",
+       "label": "Source MAC",
+       "offset": 6,
+       "length": 6,
+       "value": "00:15:5d:00:6c:03",
+       "note": "Hardware address of the sender's virtual NIC.",
+       "depth": 1
+      },
+      {
+       "path": "eth.type",
+       "label": "EtherType",
+       "offset": 12,
+       "length": 2,
+       "value": "0x0800",
+       "note": "0x0800 means an IPv4 packet follows.",
+       "depth": 1
+      },
+      {
+       "path": "ip",
+       "label": "Internet Protocol v4",
+       "offset": 14,
+       "length": 20,
+       "value": "192.168.50.50 → 192.168.50.20",
+       "note": "Network layer: which host sent it and which host it is for.",
+       "depth": 0
+      },
+      {
+       "path": "ip.len",
+       "label": "Total length",
+       "offset": 16,
+       "length": 2,
+       "value": "158",
+       "note": "Bytes in this IP packet, header included.",
+       "depth": 1
+      },
+      {
+       "path": "ip.ttl",
+       "label": "Time to live",
+       "offset": 22,
+       "length": 1,
+       "value": "128",
+       "note": "Hop limit. Windows starts at 128.",
+       "depth": 1
+      },
+      {
+       "path": "ip.proto",
+       "label": "Protocol",
+       "offset": 23,
+       "length": 1,
+       "value": "6 (TCP)",
+       "note": "Which transport protocol is inside.",
+       "depth": 1
+      },
+      {
+       "path": "ip.src",
+       "label": "Source address",
+       "offset": 26,
+       "length": 4,
+       "value": "192.168.50.50",
+       "note": "Lab address of the sender.",
+       "depth": 1
+      },
+      {
+       "path": "ip.dst",
+       "label": "Destination address",
+       "offset": 30,
+       "length": 4,
+       "value": "192.168.50.20",
+       "note": "Lab address of the receiver.",
+       "depth": 1
+      },
+      {
+       "path": "tcp",
+       "label": "Transmission Control Protocol",
+       "offset": 34,
+       "length": 20,
+       "value": "57613 → 445 [PSH, ACK]",
+       "note": "Transport layer: a reliable, ordered byte stream.",
+       "depth": 0
+      },
+      {
+       "path": "tcp.srcport",
+       "label": "Source port",
+       "offset": 34,
+       "length": 2,
+       "value": "57613",
+       "note": "Ephemeral port chosen by the client.",
+       "depth": 1
+      },
+      {
+       "path": "tcp.dstport",
+       "label": "Destination port",
+       "offset": 36,
+       "length": 2,
+       "value": "445",
+       "note": "Port 445 is SMB (file sharing).",
+       "depth": 1
+      },
+      {
+       "path": "tcp.seq",
+       "label": "Sequence number",
+       "offset": 38,
+       "length": 4,
+       "value": "877267821",
+       "note": "Position of this data in the stream. Random start, so it differs in every capture.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.ack",
+       "label": "Acknowledgment number",
+       "offset": 42,
+       "length": 4,
+       "value": "109912552",
+       "note": "Next byte expected from the other side.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.flags",
+       "label": "Flags",
+       "offset": 47,
+       "length": 1,
+       "value": "PSH, ACK",
+       "note": "PSH: hand the data to the application now. ACK: the acknowledgment number is valid.",
+       "depth": 1
+      },
+      {
+       "path": "nbss",
+       "label": "NetBIOS Session Service",
+       "offset": 54,
+       "length": 4,
+       "value": "length 114",
+       "note": "A 4-byte length header in front of each SMB message on TCP 445.",
+       "depth": 0
+      },
+      {
+       "path": "smb2",
+       "label": "SMB2 TREE_CONNECT Request",
+       "offset": 58,
+       "length": 114,
+       "value": "TREE_CONNECT Request",
+       "note": "Server Message Block version 2/3: Windows file sharing.",
+       "depth": 0
+      },
+      {
+       "path": "smb2.header",
+       "label": "SMB2 header",
+       "offset": 58,
+       "length": 64,
+       "value": "64 bytes",
+       "note": "Fixed-size header on every SMB2 message.",
+       "depth": 1
+      },
+      {
+       "path": "smb2.protocol",
+       "label": "ProtocolId",
+       "offset": 58,
+       "length": 4,
+       "value": "\\xFESMB",
+       "note": "Magic bytes that mark SMB2 and later.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.status",
+       "label": "Status",
+       "offset": 66,
+       "length": 4,
+       "value": "0x00000000 (STATUS_SUCCESS)",
+       "note": "NT status code of the result.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.command",
+       "label": "Command",
+       "offset": 70,
+       "length": 2,
+       "value": "3 (TREE_CONNECT)",
+       "note": "Which SMB operation this is.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.flags",
+       "label": "Flags",
+       "offset": 74,
+       "length": 4,
+       "value": "signed",
+       "note": "Signed: the Signature field is an HMAC made with a key derived from the Kerberos session key.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.message-id",
+       "label": "MessageId",
+       "offset": 82,
+       "length": 8,
+       "value": "13",
+       "note": "Matches a response to its request.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.session-id",
+       "label": "SessionId",
+       "offset": 98,
+       "length": 8,
+       "value": "0x0000080000000005",
+       "note": "Identifies the authenticated session. Chosen by the server, so it differs every time.",
+       "depth": 2,
+       "example": true
+      },
+      {
+       "path": "smb2.signature",
+       "label": "Signature",
+       "offset": 106,
+       "length": 16,
+       "value": "16 bytes",
+       "note": "Message signature. It depends on the session key, so the lesson shows it as ··.",
+       "depth": 2,
+       "opaque": true,
+       "lockedWith": "session-key-2"
+      },
+      {
+       "path": "smb2.tree-connect.path",
+       "label": "Path",
+       "offset": 130,
+       "length": 42,
+       "value": "\\\\fs01.corp.lab\\share",
+       "note": "The share being opened, as \\\\server\\share.",
+       "depth": 1
+      }
+     ],
+     "layers": [
+      {
+       "name": "Ethernet",
+       "length": 14
+      },
+      {
+       "name": "IPv4",
+       "length": 20
+      },
+      {
+       "name": "TCP",
+       "length": 20
+      },
+      {
+       "name": "SMB2",
+       "length": 118
+      }
+     ],
+     "transport": "TCP",
+     "source": {
+      "pcap": "ws01.pcapng",
+      "frame": 176
+     }
+    },
+    {
+     "from": "fs01",
+     "to": "ws01",
+     "color": "violet",
+     "label": "TREE_CONNECT resp",
+     "lines": [
+      "share opened",
+      "signed"
+     ],
+     "time": 2.861534,
+     "src": "192.168.50.20",
+     "dst": "192.168.50.50",
+     "proto": "SMB2",
+     "info": "TREE_CONNECT Response",
+     "len": 138,
+     "bytes": "00155d006c0300155d006c0208004500007c5a6b40008006ba79c0a83214c0a8323201bde10d068d21e8344a0be3501800ff4b13000000000050fe534d4240000100000000000300010019000000000000000d00000000000000fffe000001000000050000000008000000000000000000000000000000000000100001000000000000000000a9001200",
+     "fields": [
+      {
+       "path": "eth",
+       "label": "Ethernet II",
+       "offset": 0,
+       "length": 14,
+       "value": "00:15:5d:00:6c:02 → 00:15:5d:00:6c:03",
+       "note": "Link layer: the frame as it crossed the virtual switch.",
+       "depth": 0
+      },
+      {
+       "path": "eth.dst",
+       "label": "Destination MAC",
+       "offset": 0,
+       "length": 6,
+       "value": "00:15:5d:00:6c:03",
+       "note": "Hardware address of the next hop. 00:15:5d is the Hyper-V prefix.",
+       "depth": 1
+      },
+      {
+       "path": "eth.src",
+       "label": "Source MAC",
+       "offset": 6,
+       "length": 6,
+       "value": "00:15:5d:00:6c:02",
+       "note": "Hardware address of the sender's virtual NIC.",
+       "depth": 1
+      },
+      {
+       "path": "eth.type",
+       "label": "EtherType",
+       "offset": 12,
+       "length": 2,
+       "value": "0x0800",
+       "note": "0x0800 means an IPv4 packet follows.",
+       "depth": 1
+      },
+      {
+       "path": "ip",
+       "label": "Internet Protocol v4",
+       "offset": 14,
+       "length": 20,
+       "value": "192.168.50.20 → 192.168.50.50",
+       "note": "Network layer: which host sent it and which host it is for.",
+       "depth": 0
+      },
+      {
+       "path": "ip.len",
+       "label": "Total length",
+       "offset": 16,
+       "length": 2,
+       "value": "124",
+       "note": "Bytes in this IP packet, header included.",
+       "depth": 1
+      },
+      {
+       "path": "ip.ttl",
+       "label": "Time to live",
+       "offset": 22,
+       "length": 1,
+       "value": "128",
+       "note": "Hop limit. Windows starts at 128.",
+       "depth": 1
+      },
+      {
+       "path": "ip.proto",
+       "label": "Protocol",
+       "offset": 23,
+       "length": 1,
+       "value": "6 (TCP)",
+       "note": "Which transport protocol is inside.",
+       "depth": 1
+      },
+      {
+       "path": "ip.src",
+       "label": "Source address",
+       "offset": 26,
+       "length": 4,
+       "value": "192.168.50.20",
+       "note": "Lab address of the sender.",
+       "depth": 1
+      },
+      {
+       "path": "ip.dst",
+       "label": "Destination address",
+       "offset": 30,
+       "length": 4,
+       "value": "192.168.50.50",
+       "note": "Lab address of the receiver.",
+       "depth": 1
+      },
+      {
+       "path": "tcp",
+       "label": "Transmission Control Protocol",
+       "offset": 34,
+       "length": 20,
+       "value": "445 → 57613 [PSH, ACK]",
+       "note": "Transport layer: a reliable, ordered byte stream.",
+       "depth": 0
+      },
+      {
+       "path": "tcp.srcport",
+       "label": "Source port",
+       "offset": 34,
+       "length": 2,
+       "value": "445",
+       "note": "Port 445 is SMB (file sharing).",
+       "depth": 1
+      },
+      {
+       "path": "tcp.dstport",
+       "label": "Destination port",
+       "offset": 36,
+       "length": 2,
+       "value": "57613",
+       "note": "Ephemeral port chosen by the client.",
+       "depth": 1
+      },
+      {
+       "path": "tcp.seq",
+       "label": "Sequence number",
+       "offset": 38,
+       "length": 4,
+       "value": "109912552",
+       "note": "Position of this data in the stream. Random start, so it differs in every capture.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.ack",
+       "label": "Acknowledgment number",
+       "offset": 42,
+       "length": 4,
+       "value": "877267939",
+       "note": "Next byte expected from the other side.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.flags",
+       "label": "Flags",
+       "offset": 47,
+       "length": 1,
+       "value": "PSH, ACK",
+       "note": "PSH: hand the data to the application now. ACK: the acknowledgment number is valid.",
+       "depth": 1
+      },
+      {
+       "path": "nbss",
+       "label": "NetBIOS Session Service",
+       "offset": 54,
+       "length": 4,
+       "value": "length 80",
+       "note": "A 4-byte length header in front of each SMB message on TCP 445.",
+       "depth": 0
+      },
+      {
+       "path": "smb2",
+       "label": "SMB2 TREE_CONNECT Response",
+       "offset": 58,
+       "length": 80,
+       "value": "TREE_CONNECT Response",
+       "note": "Server Message Block version 2/3: Windows file sharing.",
+       "depth": 0
+      },
+      {
+       "path": "smb2.header",
+       "label": "SMB2 header",
+       "offset": 58,
+       "length": 64,
+       "value": "64 bytes",
+       "note": "Fixed-size header on every SMB2 message.",
+       "depth": 1
+      },
+      {
+       "path": "smb2.protocol",
+       "label": "ProtocolId",
+       "offset": 58,
+       "length": 4,
+       "value": "\\xFESMB",
+       "note": "Magic bytes that mark SMB2 and later.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.status",
+       "label": "Status",
+       "offset": 66,
+       "length": 4,
+       "value": "0x00000000 (STATUS_SUCCESS)",
+       "note": "NT status code of the result.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.command",
+       "label": "Command",
+       "offset": 70,
+       "length": 2,
+       "value": "3 (TREE_CONNECT)",
+       "note": "Which SMB operation this is.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.flags",
+       "label": "Flags",
+       "offset": 74,
+       "length": 4,
+       "value": "response, signed",
+       "note": "Signed: the Signature field is an HMAC made with a key derived from the Kerberos session key.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.message-id",
+       "label": "MessageId",
+       "offset": 82,
+       "length": 8,
+       "value": "13",
+       "note": "Matches a response to its request.",
+       "depth": 2
+      },
+      {
+       "path": "smb2.session-id",
+       "label": "SessionId",
+       "offset": 98,
+       "length": 8,
+       "value": "0x0000080000000005",
+       "note": "Identifies the authenticated session. Chosen by the server, so it differs every time.",
+       "depth": 2,
+       "example": true
+      },
+      {
+       "path": "smb2.signature",
+       "label": "Signature",
+       "offset": 106,
+       "length": 16,
+       "value": "16 bytes",
+       "note": "Message signature. It depends on the session key, so the lesson shows it as ··.",
+       "depth": 2,
+       "opaque": true,
+       "lockedWith": "session-key-2"
+      },
+      {
+       "path": "smb2.tree-connect.share-type",
+       "label": "ShareType",
+       "offset": 124,
+       "length": 1,
+       "value": "disk",
+       "note": "Kind of share.",
+       "depth": 1
+      }
+     ],
+     "layers": [
+      {
+       "name": "Ethernet",
+       "length": 14
+      },
+      {
+       "name": "IPv4",
+       "length": 20
+      },
+      {
+       "name": "TCP",
+       "length": 20
+      },
+      {
+       "name": "SMB2",
+       "length": 84
+      }
+     ],
+     "transport": "TCP",
+     "source": {
+      "pcap": "ws01.pcapng",
+      "frame": 177
+     }
+    }
+   ]
+  }
+ ],
+ "outro": {
+  "title": "alice is in",
+  "desc": "Three secrets, five messages, one file share.",
+  "text": "alice's password was used once, to make the key that locked a timestamp. The krbtgt key locked the TGT, FS01's key locked the service ticket, and the two session keys carried trust from one step to the next."
+ },
+ "osBuild": "WS01 Microsoft Windows 11 Pro build 26300.9457; DC01 Microsoft Windows Server 2025 Standard Evaluation build 26100.32230",
+ "capture": {
+  "pcap": "signin/ws01.pcapng",
+  "capturedUtc": "2026-12-14T10:09:44.4986123Z",
+  "trigger": "WS01: New-PSDrive \\\\fs01.corp.lab\\share -Credential CORP\\alice, read readme.txt",
+  "dcEvents": [
+   {
+    "id": 4768,
+    "user": "alice",
+    "service": "krbtgt",
+    "etype": "0x12",
+    "status": "0x0",
+    "preAuthType": "2"
+   },
+   {
+    "id": 4769,
+    "user": "alice@CORP.LAB",
+    "service": "FS01$",
+    "etype": "0x12",
+    "status": "0x0"
+   }
+  ],
+  "sanitised": [
+   "ciphertext of every EncryptedData (zeroed, shown as ··)",
+   "SMB2 signatures and SPNEGO mechListMIC (zeroed)"
+  ]
+ }
+}

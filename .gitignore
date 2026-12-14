@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.log
+
+# Raw lab material: never committed (plan section 0)
+captures/
+*.keytab
+*.pcap
+*.pcapng
+*.etl
+*.cred

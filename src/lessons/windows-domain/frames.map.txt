@@ -1,0 +1,13 @@
+kerb-as
+  Ask without proof: frames 150
+  KDC demands pre-authentication: frames 151
+  Prove the password: frames 158
+  The TGT arrives: frames 159
+kerb-tgs
+  Show the TGT, name the service: frames 167
+  Ticket for the file server: frames 169
+kerb-ap-smb
+  Agree on a version: frames 62, 63, 64, 65
+  Present the ticket (AP-REQ): frames 172
+  FS01 proves itself (AP-REP): frames 175
+  Signed from here on: frames 176, 177
