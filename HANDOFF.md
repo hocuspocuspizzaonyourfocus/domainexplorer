@@ -8,7 +8,7 @@ Only one session should write to this project at a time.
 > The web app is stood up, and the Windows domain user sign-in steps are in the app, backed by the real lab.
 
 - The app (Vite 8 + Svelte 5 + TypeScript 6) builds and runs: `npm run dev` on http://localhost:5173.
-- It has three lessons, plan lessons 2â€“4:
+- It has three lessons, plan lessons 2–4:
   - **Kerberos AS:** 4 steps, 4 packets.
   - **Kerberos TGS:** 2 steps, 2 packets.
   - **Kerberos AP in SMB:** 4 steps, 8 packets.
@@ -61,7 +61,7 @@ Only one session should write to this project at a time.
 | FS01 | Server 2025 Std eval | 192.168.50.20 | Member. Share `\\fs01.corp.lab\share` (`C:\Share`, Domain Users read) containing `readme.txt` |
 | WS01 | Windows 11 Pro 26300.9457, vTPM | 192.168.50.50 | Member, where lessons are triggered |
 
-- **Switch and NAT:** `DomainExplorer` is Internal, Id `ddbb56bf-â€¦`; the host is 192.168.50.1 and is the mirroring Destination.
+- **Switch and NAT:** `DomainExplorer` is Internal, Id `ddbb56bf-…`; the host is 192.168.50.1 and is the mirroring Destination.
   - NAT `DomainExplorerNAT` is **still on**. The plan wants it removed before captures, but that needs an admin: `Remove-NetNat DomainExplorerNAT`.
   - The current capture is fine because its frames are selected by the map; the NAT only adds background traffic.
 - **Credentials:** DPAPI files in `$HOME`; never print them.
@@ -100,7 +100,7 @@ Only one session should write to this project at a time.
   - `lessons.config.mjs` holds the step selectors and hand-written text.
   - Quoted values are written as `{{eN:path}}` (decoded fields) or `{{event:4768}}` (DC log). The build fails if a quote doesn't resolve.
   - `build-lessons.mjs` writes `src/lessons/windows-domain/*.json` plus `frames.map.txt`, the frames used by each step.
-- **Sanitising:** every opaque field is zeroed and shown as `Â·Â·`: EncryptedData ciphertext, SMB2 signatures and the SPNEGO mechListMIC. Lab IPs are kept; they are private and lab-only.
+- **Sanitising:** every opaque field is zeroed and shown as `··`: EncryptedData ciphertext, SMB2 signatures and the SPNEGO mechListMIC. Lab IPs are kept; they are private and lab-only.
 - **Bug found and fixed by the golden tests:** Kerberos-over-TCP field offsets were 4 bytes early (the record mark), so masks were off by 4. Fixed in `analyze.mjs` and covered by the re-decode test.
 
 ### Capture facts worth knowing (from the real frames)
@@ -110,9 +110,9 @@ Only one session should write to this project at a time.
 - **Encryption types:** the client offers etypes 18, 17, 23 and 3, and every ticket is AES-256 (18). DC01's 4768 and 4769 events agree (`0x12`).
 - **SMB:**
   - A new connection opens with an SMB1 multi-protocol NEGOTIATE.
-  - The SMB2 NEGOTIATE then offers 2.0.2â€“3.1.1, and 3.1.1 is chosen.
+  - The SMB2 NEGOTIATE then offers 2.0.2–3.1.1, and 3.1.1 is chosen.
   - TREE_CONNECT after the session is signed.
-- **The test harness adds traffic:** `New-PSDrive` first used the connection for the running `CORP\Administrator` session (frames 69â€“146), then alice's sign-in ran on the same connection.
+- **The test harness adds traffic:** `New-PSDrive` first used the connection for the running `CORP\Administrator` session (frames 69–146), then alice's sign-in ran on the same connection.
   - Lesson selectors anchor on alice's AS-REP and TGS-REP, because a TGS-REQ or AP-REQ doesn't show the client name.
 
 ## App (`src/`)
@@ -122,15 +122,17 @@ Only one session should write to this project at a time.
   - `Drawer`: lessons and steps.
   - `NetworkView`: SVG topology with a krbtgt vault on DC01, and packets animated with padlocks coloured by key.
   - `SequenceView`: a ladder with real frame numbers.
-  - `PacketTable`: Play, Back, Step, Reset and speed; keys Space, â†, â†’ and R.
-  - `PacketDetail`: layer bar, collapsible field tree with notes, E.G. and `Â·Â·` badges, padlocks, and a hex/ASCII view with field highlighting and click-a-byte.
+  - `PacketTable`: Play, Back, Step, Reset and speed; keys Space, ←, → and R.
+  - `PacketDetail`: layer bar, collapsible field tree with notes, E.G. and `··` badges, padlocks, and a hex/ASCII view with field highlighting and click-a-byte.
   - `KeyLegend`.
 - **Other:** light and dark theme in localStorage. The CSP in `index.html` (`default-src 'self'`) works.
   - The console note "script-src was not explicitly set" comes from the browser pane injecting an inline script, which the CSP correctly blocks. The app itself has no inline scripts.
 
 ## Known issues and follow-ups
 
-1. **First commit:** `9a8d02c` on `main`, made 2026-12-14. There is no remote. Ask before committing, and use the Co-Authored-By trailer. Git has no saved author identity, so commits were made with one-off `-c user.name=... -c user.email=...` settings.
+1. **Commits:** the first is `9a8d02c` on `main`, made 2026-12-14. There is no remote. Ask before committing, and use the Co-Authored-By trailer.
+   - Git has no saved author identity; commits so far used one-off `-c user.name=... -c user.email=...` settings.
+   - Edit text files with UTF-8-safe tools. Windows PowerShell 5.1's `Get-Content`/`Set-Content` garble non-ASCII characters such as `··` and `→`.
 2. **NAT is still on:** removing it needs an admin. After patching, take the `baseline` checkpoint.
 3. **Wireshark/tshark isn't installed**, so tshark can't yet referee the decoder; the installer is in `C:\HyperV\domain-explorer\ISOs`. Once it's installed, add a test that compares the field maps with `tshark -T json -x`.
 4. **Not built yet:** the keytab "decrypt" toggle and lesson 5 (the PAC). Both need key extraction from the lab DC (DSInternals), restricted to the lab.
