@@ -14,5 +14,5 @@ export const lessons: Lesson[] = Object.entries(files)
   .sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
 
 export const CATEGORIES = [
-  { id: 'windows-domain', label: 'Windows Domain' },
+  { id: 'windows-domain', label: 'Windows Domain', short: 'KERBEROS' },
 ] as const;

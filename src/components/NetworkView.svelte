@@ -1,12 +1,24 @@
 <script lang="ts">
   import type { Lesson, Packet } from '../schema/lesson';
   import { KEYS, keysIn } from '../lib/keys';
+  import Device from './Device.svelte';
 
   let { lesson, packet, animate }: { lesson: Lesson; packet: (Packet & { step: number }) | null; animate: boolean } = $props();
 
-  const POS: Record<string, [number, number]> = { ws01: [150, 215], dc01: [560, 95], fs01: [560, 330] };
-  const pos = (id: string) => POS[id] ?? [350, 215];
+  const W = 900, H = 560, SCALE = 1.6;
+  // Screen positions (ground centre of each device) and where its label sits.
+  const LAYOUT: Record<string, { at: [number, number]; label: [number, number]; anchor: 'start' | 'end' | 'middle'; port: [number, number] }> = {
+    ws01: { at: [200, 400], label: [95, 470], anchor: 'start', port: [0, -30] },
+    dc01: { at: [610, 215], label: [545, 92], anchor: 'end', port: [0, -24] },
+    fs01: { at: [755, 410], label: [815, 470], anchor: 'start', port: [0, -24] },
+    sw: { at: [450, 330], label: [450, 395], anchor: 'middle', port: [0, -10] },
+  };
+  const at = (id: string) => LAYOUT[id]?.at ?? [W / 2, H / 2];
+  const port = (id: string): [number, number] => { const l = LAYOUT[id]; return l ? [l.at[0] + l.port[0], l.at[1] + l.port[1]] : [W / 2, H / 2]; };
 
+  const hosts = $derived(lesson.nodes.filter((n) => LAYOUT[n.id]));
+
+  // Every frame crosses the DomainExplorer switch: from -> switch -> to.
   let t = $state(1);
   $effect(() => {
     packet; // restart on every new packet
@@ -14,94 +26,132 @@
     t = 0;
     const start = performance.now();
     let raf = 0;
-    const tick = (now: number) => { t = Math.min(1, (now - start) / 900); if (t < 1) raf = requestAnimationFrame(tick); };
+    const tick = (now: number) => { t = Math.min(1, (now - start) / 1100); if (t < 1) raf = requestAnimationFrame(tick); };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   });
 
   const dot = $derived.by(() => {
     if (!packet) return null;
-    const [x1, y1] = pos(packet.from), [x2, y2] = pos(packet.to);
+    const a = port(packet.from), m = port('sw'), b = port(packet.to);
     const e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
-    return { x: x1 + (x2 - x1) * e, y: y1 + (y2 - y1) * e };
+    const l1 = Math.hypot(m[0] - a[0], m[1] - a[1]), l2 = Math.hypot(b[0] - m[0], b[1] - m[1]);
+    const d = e * (l1 + l2);
+    if (d <= l1) { const k = d / l1; return { x: a[0] + (m[0] - a[0]) * k, y: a[1] + (m[1] - a[1]) * k }; }
+    const k = (d - l1) / l2; return { x: m[0] + (b[0] - m[0]) * k, y: m[1] + (b[1] - m[1]) * k };
   });
   const keys = $derived(packet ? keysIn(packet.fields) : []);
-  const color = (c: string) => `var(--c-${c})`;
+  const onPath = (id: string) => !!packet && (packet.from === id || packet.to === id);
+  const chipW = $derived(packet ? Math.max(70, packet.label.length * 7.4 + 22) : 0);
+
+  // Isometric lattice for the backdrop.
+  const lattice = (() => {
+    const out: string[] = [], step = 34, k = Math.tan(Math.PI / 6);
+    for (let c = -H; c < W + H; c += step) {
+      out.push(`M${c} 0 L${c + H / k} ${H}`);
+      out.push(`M${c} 0 L${c - H / k} ${H}`);
+    }
+    return out.join(' ');
+  })();
 </script>
 
-<svg viewBox="0 0 720 420" role="img" aria-label="Lab network: WS01, DC01 and FS01 on the DomainExplorer switch">
+<svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label="Lab network: WS01, DC01 and FS01 on the DomainExplorer switch">
   <defs>
-    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="var(--line)" stroke-width=".5" /></pattern>
+    <radialGradient id="fade" cx="50%" cy="50%" r="65%">
+      <stop offset="55%" stop-color="var(--panel)" stop-opacity="0" />
+      <stop offset="100%" stop-color="var(--panel)" stop-opacity="1" />
+    </radialGradient>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0.5 7 4 0 7.5" fill="none" stroke="var(--line)" stroke-width="1.2" />
+    </marker>
+    <marker id="arr-on" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0.5 7 4 0 7.5" fill="none" stroke="var(--accent)" stroke-width="1.4" />
+    </marker>
   </defs>
-  <rect width="720" height="420" fill="url(#grid)" opacity=".6" />
-  <text x="14" y="22" class="cap">corp.lab · DomainExplorer switch 192.168.50.0/24</text>
 
-  <!-- links -->
-  {#each [['ws01', 'dc01'], ['ws01', 'fs01'], ['fs01', 'dc01']] as [a, b]}
-    {@const active = packet && ((packet.from === a && packet.to === b) || (packet.from === b && packet.to === a))}
-    <line x1={pos(a)[0]} y1={pos(a)[1]} x2={pos(b)[0]} y2={pos(b)[1]} class="link" class:active />
+  <path d={lattice} class="lattice" />
+  <rect width={W} height={H} fill="url(#fade)" />
+
+  <text x={W - 18} y="30" text-anchor="end" class="zone">CORP.LAB · 192.168.50.0/24</text>
+
+  <!-- cabling: each host to the switch, two dashed lanes (one each way) -->
+  {#each hosts as n}
+    {@const a = port(n.id)}
+    {@const b = port('sw')}
+    {@const len = Math.hypot(b[0] - a[0], b[1] - a[1])}
+    {@const nx = -(b[1] - a[1]) / len * 4}
+    {@const ny = (b[0] - a[0]) / len * 4}
+    {@const sh = 58 / len}
+    {@const on = onPath(n.id)}
+    {#each [1, -1] as s}
+      <line class="lane" class:on
+        x1={a[0] + (b[0] - a[0]) * sh + nx * s} y1={a[1] + (b[1] - a[1]) * sh + ny * s}
+        x2={b[0] - (b[0] - a[0]) * sh + nx * s} y2={b[1] - (b[1] - a[1]) * sh + ny * s}
+        marker-end={s === 1 ? `url(#${on ? 'arr-on' : 'arr'})` : undefined}
+        marker-start={s === -1 ? `url(#${on ? 'arr-on' : 'arr'})` : undefined} />
+    {/each}
   {/each}
 
-  <!-- nodes -->
-  {#each lesson.nodes as n}
-    {@const [x, y] = pos(n.id)}
-    <g transform={`translate(${x} ${y})`} class="node" class:hot={packet && (packet.from === n.id || packet.to === n.id)}>
-      {#if n.kind === 'workstation'}
-        <rect x="-34" y="-30" width="68" height="44" rx="5" class="body" />
-        <rect x="-28" y="-24" width="56" height="32" rx="2" class="screen" />
-        <path d="M-10 14 L-14 24 H14 L10 14" class="body" />
-      {:else}
-        <rect x="-26" y="-38" width="52" height="68" rx="5" class="body" />
-        {#each [-26, -14, -2] as yy}<rect x="-18" y={yy} width="36" height="7" rx="2" class="slot" />{/each}
-        <circle cx="12" cy="18" r="3" class="led" />
-      {/if}
-      {#if n.kind === 'dc'}
-        <!-- krbtgt vault: the key that locks every TGT never leaves DC01 -->
-        <g transform="translate(46 -6)">
-          <rect x="-16" y="-16" width="32" height="32" rx="4" class="vault" style={`stroke: ${KEYS['krbtgt-key'].color}`} />
-          <circle r="8" fill="none" style={`stroke: ${KEYS['krbtgt-key'].color}`} stroke-width="2" />
-          <path d="M0 -8V-3M0 3V8M-8 0H-3M3 0H8" style={`stroke: ${KEYS['krbtgt-key'].color}`} stroke-width="2" />
-          <text y="30" text-anchor="middle" class="small">krbtgt</text>
-        </g>
-      {/if}
-      <text y={n.kind === 'workstation' ? 44 : 50} text-anchor="middle" class="label">{n.label}</text>
-      <text y={n.kind === 'workstation' ? 60 : 66} text-anchor="middle" class="small mono">{n.ip}</text>
-    </g>
+  <!-- switch -->
+  <g transform={`translate(${at('sw')[0]} ${at('sw')[1]})`}><g transform={`scale(${SCALE})`}><Device kind="switch" hot={!!packet} /></g></g>
+  <text x={LAYOUT.sw.label[0]} y={LAYOUT.sw.label[1]} text-anchor="middle" class="name">Switch</text>
+  <text x={LAYOUT.sw.label[0]} y={LAYOUT.sw.label[1] + 15} text-anchor="middle" class="ip">DomainExplorer</text>
+
+  <!-- hosts -->
+  {#each hosts as n}
+    {@const L = LAYOUT[n.id]}
+    <g transform={`translate(${L.at[0]} ${L.at[1]})`}><g transform={`scale(${SCALE})`}><Device kind={n.kind} hot={onPath(n.id)} vaultColor={KEYS['krbtgt-key'].color} /></g></g>
+    <text x={L.label[0]} y={L.label[1]} text-anchor={L.anchor} class="name">{n.label}</text>
+    <text x={L.label[0]} y={L.label[1] + 15} text-anchor={L.anchor} class="ip">{n.ip}</text>
+    {#if n.kind === 'dc'}
+      <text x={L.label[0]} y={L.label[1] + 30} text-anchor={L.anchor} class="tag" style={`fill: ${KEYS['krbtgt-key'].color}`}>KDC · krbtgt vault</text>
+    {/if}
   {/each}
 
   <!-- the packet in flight -->
   {#if packet && dot}
-    <g transform={`translate(${dot.x} ${dot.y})`}>
-      <rect x="-56" y="-15" width="112" height="30" rx="15" fill={color(packet.color)} />
-      <text y="5" text-anchor="middle" class="pkt">{packet.label}</text>
+    <g transform={`translate(${dot.x} ${dot.y - 30})`} class="pkt" style={`--c: var(--c-${packet.color})`}>
+      <line x1="0" y1="14" x2="0" y2="28" class="stem" />
+      <rect x={-chipW / 2} y="-13" width={chipW} height="26" rx="2" class="chip" />
+      <text y="4.5" text-anchor="middle" class="chip-t">{packet.label}</text>
       {#each keys as k, i}
-        <g transform={`translate(${-6 * keys.length + i * 13 + 4} -27)`}>
+        <g transform={`translate(${-7 * keys.length + i * 14 + 7} -22)`}>
           <path d="M-3.5 0V-3a3.5 3.5 0 0 1 7 0V0" fill="none" stroke={KEYS[k].color} stroke-width="1.6" />
           <rect x="-5" y="-0.5" width="10" height="8" rx="1.5" fill={KEYS[k].color} />
         </g>
       {/each}
     </g>
-    {#if t >= 1}
-      <foreignObject x="200" y="360" width="320" height="56">
-        <div class="lines">{#each packet.lines as l}<div>{l}</div>{/each}</div>
-      </foreignObject>
-    {/if}
   {/if}
 </svg>
 
+{#if packet && t >= 1}
+  <div class="callout" style={`--c: var(--c-${packet.color})`}>
+    <div class="ch"><span class="dot"></span>{packet.label}<span class="route">{packet.src} → {packet.dst}</span></div>
+    {#each packet.lines as l}<div class="cl">{l}</div>{/each}
+  </div>
+{/if}
+
 <style>
-  svg { width: 100%; max-height: 430px; display: block; }
-  .cap { font-size: 12px; fill: var(--ink-2); }
-  .link { stroke: var(--line); stroke-width: 2.5; stroke-dasharray: 6 6; }
-  .link.active { stroke: var(--accent); }
-  .body { fill: var(--panel-2); stroke: var(--ink-2); stroke-width: 1.5; }
-  .screen { fill: var(--panel); stroke: var(--ink-2); stroke-width: 1; }
-  .slot { fill: var(--panel); stroke: var(--line); }
-  .led { fill: var(--c-green); }
-  .vault { fill: var(--panel); stroke-width: 2; }
-  .node.hot .body { stroke: var(--accent); stroke-width: 2.5; }
-  .label { font-size: 14px; font-weight: 600; fill: var(--ink); }
-  .small { font-size: 11px; fill: var(--ink-2); }
-  .pkt { font-size: 12px; font-weight: 600; fill: #fff; }
-  .lines { font-size: 12px; text-align: center; color: var(--ink-2); }
+  svg { width: 100%; height: 100%; display: block; }
+  .lattice { stroke: var(--grid); stroke-width: 1; fill: none; }
+  .zone { font: 800 10.5px var(--mono); letter-spacing: .08em; fill: var(--ink-muted); }
+  .lane { stroke: var(--line-mid); stroke-width: 1.3; stroke-dasharray: 5 5; }
+  :root[data-theme='dark'] .lane { stroke: var(--line); }
+  .lane.on { stroke: var(--accent); stroke-width: 1.6; animation: flow .6s linear infinite; }
+  @keyframes flow { to { stroke-dashoffset: -10; } }
+  .name { font: 800 13px var(--mono); fill: var(--ink-strong); letter-spacing: .02em; }
+  .ip { font: 600 11px var(--mono); fill: var(--ink-2); }
+  .tag { font: 700 10px var(--mono); letter-spacing: .03em; }
+  .chip { fill: var(--c); }
+  .chip-t { font: 800 11.5px var(--mono); fill: #fff; letter-spacing: .03em; }
+  .stem { stroke: var(--c); stroke-width: 1.4; stroke-dasharray: 2 2; }
+  .callout {
+    position: absolute; bottom: 44px; left: 50%; transform: translateX(-50%); z-index: 2; max-width: 40%; min-width: 260px;
+    background: var(--panel); border: .8px solid var(--line-mid); border-top: 3px solid var(--c); padding: 7px 12px 8px;
+    font: 500 11.5px/1.5 var(--mono); color: var(--ink-2); animation: pop .25s var(--ease-out);
+  }
+  .ch { display: flex; align-items: center; gap: 7px; font-weight: 800; color: var(--ink-strong); margin-bottom: 2px; flex-wrap: wrap; }
+  .ch .dot { width: 8px; height: 8px; }
+  .route { font-weight: 600; color: var(--ink-muted); font-size: 10.5px; }
+  @keyframes pop { from { opacity: 0; transform: translate(-50%, 4px); } }
 </style>

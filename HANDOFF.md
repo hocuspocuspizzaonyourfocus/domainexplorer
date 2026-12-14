@@ -118,13 +118,18 @@ Only one session should write to this project at a time.
 ## App (`src/`)
 
 - **`schema/lesson.ts`:** Zod schema. Lessons are validated at load time, and invalid ones are reported in the UI.
+- **Visual style (restyled 2026-12-14 to match the live Protocol Explorer look, in original code and art):**
+  - Noto Sans Mono (OFL, `@fontsource/noto-sans-mono`, bundled locally for the CSP).
+  - Blue ink on near-white, or a navy dark theme. Square panels with 0.8px rules and uppercase titles. Tokens are in `app.css`.
+  - Layout: a header (brand mark, OSI layer 1–7 boxes, search with Ctrl K, shortcuts popover, theme toggle), the lessons sidebar on the left, the stage in the centre, PROTOCOL OVERVIEW on the right, and PACKET FLOW at the bottom.
+  - `thedatafoundation/protocol-explorer-app` on GitHub is **not** the source of that site. It is a Story Protocol IP-asset explorer (Next.js) with no LICENSE, so it gives no reuse rights either.
 - **Components:**
-  - `Drawer`: lessons and steps.
-  - `NetworkView`: SVG topology with a krbtgt vault on DC01, and packets animated with padlocks coloured by key.
-  - `SequenceView`: a ladder with real frame numbers.
-  - `PacketTable`: Play, Back, Step, Reset and speed; keys Space, ←, → and R.
-  - `PacketDetail`: layer bar, collapsible field tree with notes, E.G. and `··` badges, padlocks, and a hex/ASCII view with field highlighting and click-a-byte.
-  - `KeyLegend`.
+  - `Drawer`: ALL/KERBEROS filter, search filtering, lessons with numbered steps.
+  - `NetworkView` + `Device` + `lib/iso.ts`: an isometric line-art topology. WS01, DC01 (with a krbtgt vault) and FS01 all connect through the DomainExplorer switch, and packets travel host, switch, host with key padlocks. A callout shows `packet.lines`.
+  - `SequenceView`: a ladder with diagonal arrows, step headings, times and real frame numbers.
+  - `PacketTable`: numbered colour circles, plus a FRAME column. The controls (speed, back, PLAY, STEP, reset) are in the PACKET FLOW header in `App.svelte`. Keys: Space, ←/→, S, R, Esc, Ctrl K, ?.
+  - `PacketDetail`: an overlay on the stage, opened by clicking a row or arrow, with prev/next/close. It has a layer bar, the field tree grouped by layer (with notes, E.G. and `··` badges, padlocks), and a hex/ASCII view with highlighting and click-a-byte.
+  - `KeyLegend`, `BrandMark` (an isometric padlock in viewfinder corners).
 - **Other:** light and dark theme in localStorage. The CSP in `index.html` (`default-src 'self'`) works.
   - The console note "script-src was not explicitly set" comes from the browser pane injecting an inline script, which the CSP correctly blocks. The app itself has no inline scripts.
 
