@@ -1,0 +1,2988 @@
+{
+ "id": "dc-replication",
+ "category": "windows-domain",
+ "name": "AD Replication",
+ "title": "How two DCs stay in sync",
+ "layer": 7,
+ "nodes": [
+  {
+   "id": "dc01",
+   "kind": "dc",
+   "label": "DC01",
+   "ip": "192.168.50.10"
+  },
+  {
+   "id": "dc02",
+   "kind": "dc",
+   "label": "DC02",
+   "ip": "192.168.50.11"
+  }
+ ],
+ "legend": [
+  [
+   "amber",
+   "Requests from DC02"
+  ],
+  [
+   "violet",
+   "Replies from DC01"
+  ],
+  [
+   "teal",
+   "Endpoint mapper"
+  ]
+ ],
+ "overview": {
+  "full": "Directory Replication Service Remote Protocol (MS-DRSR / DRSUAPI) over DCE/RPC",
+  "description": "A domain usually has more than one domain controller, so none is a single point of failure. Each holds a full, writable copy of the directory, and when something changes on one, the others pull it. Here DC01 gained a new user; DC02 authenticates to the domain as a machine, asks the endpoint mapper which port replication lives on, binds the DRSUAPI interface, and calls DsGetNCChanges to pull what it is missing. The directory data itself is sealed on the wire.",
+  "facts": [
+   [
+    "Protocol",
+    "DRSUAPI (MS-DRSR) over DCE/RPC"
+   ],
+   [
+    "Transport",
+    "TCP 135 (endpoint mapper), then a dynamic RPC port"
+   ],
+   [
+    "Auth",
+    "Kerberos; RPC packet privacy (sealed)"
+   ],
+   [
+    "Key calls",
+    "DsBind, DsGetNCChanges"
+   ],
+   [
+    "Interface",
+    "E3514235-4B06-11D1-AB04-00C04FC2DCD2"
+   ],
+   [
+    "DC event",
+    "4932/4933: replica sync began/ended"
+   ]
+  ]
+ },
+ "steps": [
+  {
+   "title": "Authenticate as a machine",
+   "desc": "DC02 gets a Kerberos TGT as DC02$.",
+   "detail": "Replication is not anonymous. A domain controller has a computer account, and it signs in just like a user: DC02 asks the KDC for a ticket-granting ticket as dc02$. That account's membership (Domain Controllers, and so Enterprise Domain Controllers) is what later lets it replicate. DC01 returns a TGT locked with the krbtgt key (18 (aes256-cts-hmac-sha1-96)); every ticket DC02 uses to reach DC01's services comes from it.",
+   "facts": [
+    [
+     "Machine",
+     "DC02$"
+    ],
+    [
+     "TGT for",
+     "krbtgt/CORP.LAB"
+    ],
+    [
+     "Ticket etype",
+     "18 (aes256-cts-hmac-sha1-96)"
+    ]
+   ],
+   "events": [
+    {
+     "from": "dc02",
+     "to": "dc01",
+     "color": "amber",
+     "label": "AS-REQ",
+     "lines": [
+      "DC02 signs in",
+      "as a machine"
+     ],
+     "time": 0.005304,
+     "src": "192.168.50.11",
+     "dst": "192.168.50.10",
+     "proto": "KRB5",
+     "info": "AS-REQ, cname dc02$, sname krbtgt/CORP.LAB",
+     "len": 345,
+     "bytes": "00155d006c0100155d006c0408004502014b6e88400080060000c0a8320bc0a8320aea500058f21493aca3206c5d501800ffe6a300000000011f6a82011b30820117a103020105a20302010aa3633061304ca103020102a24504433041a003020112a23a043800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003011a10402020080a20904073005a0030101ffa481a53081a2a00703050040810010a1123010a003020101a10930071b056463303224a20a1b08434f52502e4c4142a31d301ba003020102a11430121b066b72627467741b08434f52502e4c4142a511180f32313030303931333032343830355aa611180f32313030303931333032343830355aa706020443eee1e1a80b3009020112020111020117a91d301b3019a003020114a112041044433032202020202020202020202020",
+     "fields": [
+      {
+       "path": "eth",
+       "label": "Ethernet II",
+       "offset": 0,
+       "length": 14,
+       "value": "00:15:5d:00:6c:04 → 00:15:5d:00:6c:01",
+       "note": "Link layer: the frame as it crossed the virtual switch.",
+       "depth": 0
+      },
+      {
+       "path": "eth.dst",
+       "label": "Destination MAC",
+       "offset": 0,
+       "length": 6,
+       "value": "00:15:5d:00:6c:01",
+       "note": "Hardware address of the next hop. 00:15:5d is the Hyper-V prefix.",
+       "depth": 1
+      },
+      {
+       "path": "eth.src",
+       "label": "Source MAC",
+       "offset": 6,
+       "length": 6,
+       "value": "00:15:5d:00:6c:04",
+       "note": "Hardware address of the sender's virtual NIC.",
+       "depth": 1
+      },
+      {
+       "path": "eth.type",
+       "label": "EtherType",
+       "offset": 12,
+       "length": 2,
+       "value": "0x0800",
+       "note": "0x0800 means an IPv4 packet follows.",
+       "depth": 1
+      },
+      {
+       "path": "ip",
+       "label": "Internet Protocol v4",
+       "offset": 14,
+       "length": 20,
+       "value": "192.168.50.11 → 192.168.50.10",
+       "note": "Network layer: which host sent it and which host it is for.",
+       "depth": 0
+      },
+      {
+       "path": "ip.len",
+       "label": "Total length",
+       "offset": 16,
+       "length": 2,
+       "value": "331",
+       "note": "Bytes in this IP packet, header included.",
+       "depth": 1
+      },
+      {
+       "path": "ip.ttl",
+       "label": "Time to live",
+       "offset": 22,
+       "length": 1,
+       "value": "128",
+       "note": "Hop limit. Windows starts at 128.",
+       "depth": 1
+      },
+      {
+       "path": "ip.proto",
+       "label": "Protocol",
+       "offset": 23,
+       "length": 1,
+       "value": "6 (TCP)",
+       "note": "Which transport protocol is inside.",
+       "depth": 1
+      },
+      {
+       "path": "ip.src",
+       "label": "Source address",
+       "offset": 26,
+       "length": 4,
+       "value": "192.168.50.11",
+       "note": "Lab address of the sender.",
+       "depth": 1
+      },
+      {
+       "path": "ip.dst",
+       "label": "Destination address",
+       "offset": 30,
+       "length": 4,
+       "value": "192.168.50.10",
+       "note": "Lab address of the receiver.",
+       "depth": 1
+      },
+      {
+       "path": "tcp",
+       "label": "Transmission Control Protocol",
+       "offset": 34,
+       "length": 20,
+       "value": "59984 → 88 [PSH, ACK]",
+       "note": "Transport layer: a reliable, ordered byte stream.",
+       "depth": 0
+      },
+      {
+       "path": "tcp.srcport",
+       "label": "Source port",
+       "offset": 34,
+       "length": 2,
+       "value": "59984",
+       "note": "Ephemeral port chosen by the client.",
+       "depth": 1
+      },
+      {
+       "path": "tcp.dstport",
+       "label": "Destination port",
+       "offset": 36,
+       "length": 2,
+       "value": "88",
+       "note": "Port 88 is Kerberos (the KDC).",
+       "depth": 1
+      },
+      {
+       "path": "tcp.seq",
+       "label": "Sequence number",
+       "offset": 38,
+       "length": 4,
+       "value": "4061434796",
+       "note": "Position of this data in the stream. Random start, so it differs in every capture.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.ack",
+       "label": "Acknowledgment number",
+       "offset": 42,
+       "length": 4,
+       "value": "2736811101",
+       "note": "Next byte expected from the other side.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.flags",
+       "label": "Flags",
+       "offset": 47,
+       "length": 1,
+       "value": "PSH, ACK",
+       "note": "PSH: hand the data to the application now. ACK: the acknowledgment number is valid.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.record-mark",
+       "label": "Record mark",
+       "offset": 54,
+       "length": 4,
+       "value": "287",
+       "note": "Over TCP, each Kerberos message starts with its length in 4 bytes.",
+       "depth": 0
+      },
+      {
+       "path": "kerberos",
+       "label": "Kerberos AS-REQ",
+       "offset": 58,
+       "length": 287,
+       "value": "AS-REQ",
+       "note": "Authentication Service request: the client asks the KDC for a ticket-granting ticket (TGT).",
+       "depth": 0
+      },
+      {
+       "path": "kerberos.pvno",
+       "label": "pvno",
+       "offset": 66,
+       "length": 5,
+       "value": "5",
+       "note": "Protocol version: always 5.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.msg-type",
+       "label": "msg-type",
+       "offset": 71,
+       "length": 5,
+       "value": "10 (AS-REQ)",
+       "note": "10 = AS-REQ: asking the KDC for a TGT.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.padata",
+       "label": "padata",
+       "offset": 76,
+       "length": 101,
+       "value": "PA-ENC-TIMESTAMP, PA-PAC-REQUEST",
+       "note": "Pre-authentication data sent with the request.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.padata.PA-ENC-TIMESTAMP",
+       "label": "PA-ENC-TIMESTAMP",
+       "offset": 80,
+       "length": 78,
+       "value": "type 2",
+       "note": "The current time encrypted with the user's key: proof the client knows the password before the KDC replies.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.padata.PA-ENC-TIMESTAMP.value",
+       "label": "encrypted timestamp",
+       "offset": 87,
+       "length": 71,
+       "value": "aes256-cts-hmac-sha1-96",
+       "note": "The current time, so the KDC knows the client has the password. Locked with alice's key (from her password).",
+       "depth": 3,
+       "lockedWith": "user-key"
+      },
+      {
+       "path": "kerberos.padata.PA-ENC-TIMESTAMP.value.etype",
+       "label": "etype",
+       "offset": 93,
+       "length": 5,
+       "value": "18 (aes256-cts-hmac-sha1-96)",
+       "note": "AES-256: the strong default in a modern domain.",
+       "depth": 4
+      },
+      {
+       "path": "kerberos.padata.PA-ENC-TIMESTAMP.value.cipher",
+       "label": "cipher",
+       "offset": 102,
+       "length": 56,
+       "value": "56 bytes",
+       "note": "Ciphertext. Only the holder of alice's key (from her password) can open it, so the lesson shows it as ··.",
+       "depth": 4,
+       "opaque": true,
+       "lockedWith": "user-key"
+      },
+      {
+       "path": "kerberos.padata.PA-PAC-REQUEST",
+       "label": "PA-PAC-REQUEST",
+       "offset": 158,
+       "length": 19,
+       "value": "type 128",
+       "note": "Asks for a PAC (group memberships) in the ticket.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.padata.PA-PAC-REQUEST.include-pac",
+       "label": "include-pac",
+       "offset": 166,
+       "length": 11,
+       "value": "true",
+       "note": "Asks the KDC to put a PAC (group memberships) in the ticket.",
+       "depth": 3
+      },
+      {
+       "path": "kerberos.req-body",
+       "label": "req-body",
+       "offset": 177,
+       "length": 168,
+       "value": "request body",
+       "note": "What is being asked for.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.req-body.kdc-options",
+       "label": "kdc-options",
+       "offset": 183,
+       "length": 9,
+       "value": "forwardable, renewable, canonicalize, renewable-ok",
+       "note": "Flags requested for the ticket, such as forwardable and renewable.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.req-body.cname",
+       "label": "cname",
+       "offset": 192,
+       "length": 20,
+       "value": "dc02$",
+       "note": "The client asking.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.req-body.cname.name-type",
+       "label": "name-type",
+       "offset": 196,
+       "length": 5,
+       "value": "1 (NT-PRINCIPAL)",
+       "note": "An ordinary user or account name.",
+       "depth": 3
+      },
+      {
+       "path": "kerberos.req-body.cname.name-string",
+       "label": "name-string",
+       "offset": 201,
+       "length": 11,
+       "value": "dc02$",
+       "note": "The name parts, joined with \"/\".",
+       "depth": 3
+      },
+      {
+       "path": "kerberos.req-body.realm",
+       "label": "realm",
+       "offset": 212,
+       "length": 12,
+       "value": "CORP.LAB",
+       "note": "The realm (AD domain) being asked.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.req-body.sname",
+       "label": "sname",
+       "offset": 224,
+       "length": 31,
+       "value": "krbtgt/CORP.LAB",
+       "note": "krbtgt/REALM: asking for a ticket-granting ticket.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.req-body.sname.name-type",
+       "label": "name-type",
+       "offset": 228,
+       "length": 5,
+       "value": "2 (NT-SRV-INST)",
+       "note": "A service instance: service/host.",
+       "depth": 3
+      },
+      {
+       "path": "kerberos.req-body.sname.name-string",
+       "label": "name-string",
+       "offset": 233,
+       "length": 22,
+       "value": "krbtgt/CORP.LAB",
+       "note": "The name parts, joined with \"/\".",
+       "depth": 3
+      },
+      {
+       "path": "kerberos.req-body.till",
+       "label": "till",
+       "offset": 255,
+       "length": 19,
+       "value": "2100-09-13 02:48:05 UTC",
+       "note": "Requested expiry. Windows asks for a far-future time and the KDC caps it (10 hours by default).",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.req-body.rtime",
+       "label": "rtime",
+       "offset": 274,
+       "length": 19,
+       "value": "2100-09-13 02:48:05 UTC",
+       "note": "Requested renewal limit.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.req-body.nonce",
+       "label": "nonce",
+       "offset": 293,
+       "length": 8,
+       "value": "1139728865",
+       "note": "Random number the KDC must echo back inside the encrypted reply. Differs every time.",
+       "depth": 2,
+       "example": true
+      },
+      {
+       "path": "kerberos.req-body.etype",
+       "label": "etype",
+       "offset": 301,
+       "length": 13,
+       "value": "18 (aes256-cts-hmac-sha1-96), 17 (aes128-cts-hmac-sha1-96), 23 (rc4-hmac)",
+       "note": "Encryption types the client supports, most preferred first.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.req-body.addresses",
+       "label": "addresses",
+       "offset": 314,
+       "length": 31,
+       "value": "present",
+       "note": "Client addresses (NetBIOS name).",
+       "depth": 2
+      }
+     ],
+     "layers": [
+      {
+       "name": "Ethernet",
+       "length": 14
+      },
+      {
+       "name": "IPv4",
+       "length": 20
+      },
+      {
+       "name": "TCP",
+       "length": 20
+      },
+      {
+       "name": "Kerberos",
+       "length": 291
+      }
+     ],
+     "transport": "TCP",
+     "source": {
+      "pcap": "dc02.pcapng",
+      "frame": 12
+     }
+    },
+    {
+     "from": "dc01",
+     "to": "dc02",
+     "color": "violet",
+     "label": "AS-REP",
+     "lines": [
+      "a TGT for dc02$",
+      "locked with krbtgt"
+     ],
+     "time": 0.006992,
+     "src": "192.168.50.10",
+     "dst": "192.168.50.11",
+     "proto": "KRB5",
+     "info": "AS-REP, cname DC02$, sname krbtgt/CORP.LAB",
+     "len": 1640,
+     "bytes": "00155d006c0400155d006c0108004502065aa1ee400080060000c0a8320ac0a8320b0058ea50a3206c5df21494cf501800fee56c00000000062e6b82062a30820626a003020105a10302010ba2333031302fa103020113a228042630243022a003020112a11b1b19434f52502e4c4142686f7374646330322e636f72702e6c6162a30a1b08434f52502e4c4142a4123010a003020101a10930071b054443303224a582046c6182046830820464a003020105a10a1b08434f52502e4c4142a21d301ba003020102a11430121b066b72627467741b08434f52502e4c4142a38204303082042ca003020112a103020102a282041e0482041a000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a68201533082014fa003020112a103020101a28201410482013d0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+     "fields": [
+      {
+       "path": "eth",
+       "label": "Ethernet II",
+       "offset": 0,
+       "length": 14,
+       "value": "00:15:5d:00:6c:01 → 00:15:5d:00:6c:04",
+       "note": "Link layer: the frame as it crossed the virtual switch.",
+       "depth": 0
+      },
+      {
+       "path": "eth.dst",
+       "label": "Destination MAC",
+       "offset": 0,
+       "length": 6,
+       "value": "00:15:5d:00:6c:04",
+       "note": "Hardware address of the next hop. 00:15:5d is the Hyper-V prefix.",
+       "depth": 1
+      },
+      {
+       "path": "eth.src",
+       "label": "Source MAC",
+       "offset": 6,
+       "length": 6,
+       "value": "00:15:5d:00:6c:01",
+       "note": "Hardware address of the sender's virtual NIC.",
+       "depth": 1
+      },
+      {
+       "path": "eth.type",
+       "label": "EtherType",
+       "offset": 12,
+       "length": 2,
+       "value": "0x0800",
+       "note": "0x0800 means an IPv4 packet follows.",
+       "depth": 1
+      },
+      {
+       "path": "ip",
+       "label": "Internet Protocol v4",
+       "offset": 14,
+       "length": 20,
+       "value": "192.168.50.10 → 192.168.50.11",
+       "note": "Network layer: which host sent it and which host it is for.",
+       "depth": 0
+      },
+      {
+       "path": "ip.len",
+       "label": "Total length",
+       "offset": 16,
+       "length": 2,
+       "value": "1626",
+       "note": "Bytes in this IP packet, header included.",
+       "depth": 1
+      },
+      {
+       "path": "ip.ttl",
+       "label": "Time to live",
+       "offset": 22,
+       "length": 1,
+       "value": "128",
+       "note": "Hop limit. Windows starts at 128.",
+       "depth": 1
+      },
+      {
+       "path": "ip.proto",
+       "label": "Protocol",
+       "offset": 23,
+       "length": 1,
+       "value": "6 (TCP)",
+       "note": "Which transport protocol is inside.",
+       "depth": 1
+      },
+      {
+       "path": "ip.src",
+       "label": "Source address",
+       "offset": 26,
+       "length": 4,
+       "value": "192.168.50.10",
+       "note": "Lab address of the sender.",
+       "depth": 1
+      },
+      {
+       "path": "ip.dst",
+       "label": "Destination address",
+       "offset": 30,
+       "length": 4,
+       "value": "192.168.50.11",
+       "note": "Lab address of the receiver.",
+       "depth": 1
+      },
+      {
+       "path": "tcp",
+       "label": "Transmission Control Protocol",
+       "offset": 34,
+       "length": 20,
+       "value": "88 → 59984 [PSH, ACK]",
+       "note": "Transport layer: a reliable, ordered byte stream.",
+       "depth": 0
+      },
+      {
+       "path": "tcp.srcport",
+       "label": "Source port",
+       "offset": 34,
+       "length": 2,
+       "value": "88",
+       "note": "Port 88 is Kerberos (the KDC).",
+       "depth": 1
+      },
+      {
+       "path": "tcp.dstport",
+       "label": "Destination port",
+       "offset": 36,
+       "length": 2,
+       "value": "59984",
+       "note": "Ephemeral port chosen by the client.",
+       "depth": 1
+      },
+      {
+       "path": "tcp.seq",
+       "label": "Sequence number",
+       "offset": 38,
+       "length": 4,
+       "value": "2736811101",
+       "note": "Position of this data in the stream. Random start, so it differs in every capture.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.ack",
+       "label": "Acknowledgment number",
+       "offset": 42,
+       "length": 4,
+       "value": "4061435087",
+       "note": "Next byte expected from the other side.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.flags",
+       "label": "Flags",
+       "offset": 47,
+       "length": 1,
+       "value": "PSH, ACK",
+       "note": "PSH: hand the data to the application now. ACK: the acknowledgment number is valid.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.record-mark",
+       "label": "Record mark",
+       "offset": 54,
+       "length": 4,
+       "value": "1582",
+       "note": "Over TCP, each Kerberos message starts with its length in 4 bytes.",
+       "depth": 0
+      },
+      {
+       "path": "kerberos",
+       "label": "Kerberos AS-REP",
+       "offset": 58,
+       "length": 1582,
+       "value": "AS-REP",
+       "note": "Authentication Service reply: a TGT locked with the krbtgt key, and session key 1 locked with the user's key.",
+       "depth": 0
+      },
+      {
+       "path": "kerberos.pvno",
+       "label": "pvno",
+       "offset": 66,
+       "length": 5,
+       "value": "5",
+       "note": "Protocol version: always 5.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.msg-type",
+       "label": "msg-type",
+       "offset": 71,
+       "length": 5,
+       "value": "11 (AS-REP)",
+       "note": "11 = AS-REP: the KDC issues a TGT.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.padata",
+       "label": "padata",
+       "offset": 76,
+       "length": 53,
+       "value": "PA-ETYPE-INFO2",
+       "note": "Data from the KDC, such as the salt it used.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.padata.PA-ETYPE-INFO2",
+       "label": "PA-ETYPE-INFO2",
+       "offset": 80,
+       "length": 49,
+       "value": "type 19",
+       "note": "Which encryption types and salts the KDC expects.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.padata.PA-ETYPE-INFO2.entry0",
+       "label": "ETYPE-INFO2 entry",
+       "offset": 93,
+       "length": 36,
+       "value": "aes256-cts-hmac-sha1-96",
+       "note": "An encryption type the KDC will accept, and how to make the key.",
+       "depth": 3
+      },
+      {
+       "path": "kerberos.padata.PA-ETYPE-INFO2.entry0.etype",
+       "label": "etype",
+       "offset": 95,
+       "length": 5,
+       "value": "18 (aes256-cts-hmac-sha1-96)",
+       "note": "Encryption type.",
+       "depth": 4
+      },
+      {
+       "path": "kerberos.padata.PA-ETYPE-INFO2.entry0.salt",
+       "label": "salt",
+       "offset": 100,
+       "length": 29,
+       "value": "CORP.LABhostdc02.corp.lab",
+       "note": "Salt for turning the password into a key: realm in capitals + user name. Same password, different salt, different key.",
+       "depth": 4
+      },
+      {
+       "path": "kerberos.crealm",
+       "label": "crealm",
+       "offset": 129,
+       "length": 12,
+       "value": "CORP.LAB",
+       "note": "The client's realm.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.cname",
+       "label": "cname",
+       "offset": 141,
+       "length": 20,
+       "value": "DC02$",
+       "note": "Who the ticket was issued to.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.cname.name-type",
+       "label": "name-type",
+       "offset": 145,
+       "length": 5,
+       "value": "1 (NT-PRINCIPAL)",
+       "note": "An ordinary user or account name.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.cname.name-string",
+       "label": "name-string",
+       "offset": 150,
+       "length": 11,
+       "value": "DC02$",
+       "note": "The name parts, joined with \"/\".",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.ticket",
+       "label": "ticket",
+       "offset": 161,
+       "length": 1136,
+       "value": "for krbtgt/CORP.LAB",
+       "note": "A ticket granting tickets (the TGT). The client carries it but cannot read it.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.ticket.realm",
+       "label": "realm",
+       "offset": 178,
+       "length": 12,
+       "value": "CORP.LAB",
+       "note": "Realm that issued the ticket (the AD domain in capitals).",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.ticket.sname",
+       "label": "sname",
+       "offset": 190,
+       "length": 31,
+       "value": "krbtgt/CORP.LAB",
+       "note": "Who the ticket is for.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.ticket.sname.name-type",
+       "label": "name-type",
+       "offset": 194,
+       "length": 5,
+       "value": "2 (NT-SRV-INST)",
+       "note": "A service instance: service/host.",
+       "depth": 3
+      },
+      {
+       "path": "kerberos.ticket.sname.name-string",
+       "label": "name-string",
+       "offset": 199,
+       "length": 22,
+       "value": "krbtgt/CORP.LAB",
+       "note": "The name parts, joined with \"/\".",
+       "depth": 3
+      },
+      {
+       "path": "kerberos.ticket.enc-part",
+       "label": "enc-part",
+       "offset": 221,
+       "length": 1076,
+       "value": "aes256-cts-hmac-sha1-96, kvno 2",
+       "note": "The ticket body: client name, times, the session key and the PAC. Locked with the krbtgt account's key.",
+       "depth": 2,
+       "lockedWith": "krbtgt-key"
+      },
+      {
+       "path": "kerberos.ticket.enc-part.etype",
+       "label": "etype",
+       "offset": 229,
+       "length": 5,
+       "value": "18 (aes256-cts-hmac-sha1-96)",
+       "note": "AES-256: the strong default in a modern domain.",
+       "depth": 3
+      },
+      {
+       "path": "kerberos.ticket.enc-part.kvno",
+       "label": "kvno",
+       "offset": 234,
+       "length": 5,
+       "value": "2",
+       "note": "Key version number: which version of the key was used. It goes up each time the password changes.",
+       "depth": 3
+      },
+      {
+       "path": "kerberos.ticket.enc-part.cipher",
+       "label": "cipher",
+       "offset": 247,
+       "length": 1050,
+       "value": "1050 bytes",
+       "note": "Ciphertext. Only the holder of the krbtgt account's key can open it, so the lesson shows it as ··.",
+       "depth": 3,
+       "opaque": true,
+       "lockedWith": "krbtgt-key"
+      },
+      {
+       "path": "kerberos.enc-part",
+       "label": "enc-part",
+       "offset": 1297,
+       "length": 343,
+       "value": "aes256-cts-hmac-sha1-96, kvno 1",
+       "note": "For the client: session key 1, the nonce and the ticket times. Locked with alice's key (from her password).",
+       "depth": 1,
+       "lockedWith": "user-key"
+      },
+      {
+       "path": "kerberos.enc-part.etype",
+       "label": "etype",
+       "offset": 1305,
+       "length": 5,
+       "value": "18 (aes256-cts-hmac-sha1-96)",
+       "note": "AES-256: the strong default in a modern domain.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.enc-part.kvno",
+       "label": "kvno",
+       "offset": 1310,
+       "length": 5,
+       "value": "1",
+       "note": "Key version number: which version of the key was used. It goes up each time the password changes.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.enc-part.cipher",
+       "label": "cipher",
+       "offset": 1323,
+       "length": 317,
+       "value": "317 bytes",
+       "note": "Ciphertext. Only the holder of alice's key (from her password) can open it, so the lesson shows it as ··.",
+       "depth": 2,
+       "opaque": true,
+       "lockedWith": "user-key"
+      }
+     ],
+     "layers": [
+      {
+       "name": "Ethernet",
+       "length": 14
+      },
+      {
+       "name": "IPv4",
+       "length": 20
+      },
+      {
+       "name": "TCP",
+       "length": 20
+      },
+      {
+       "name": "Kerberos",
+       "length": 1586
+      }
+     ],
+     "transport": "TCP",
+     "source": {
+      "pcap": "dc02.pcapng",
+      "frame": 13
+     }
+    }
+   ]
+  },
+  {
+   "title": "Find the replication port",
+   "desc": "DC02 asks DC01's endpoint mapper, and is told port 49685.",
+   "detail": "DRSUAPI does not sit on a fixed port. DC02 connects to the endpoint mapper on TCP 135 and calls 3 (ept_map), naming the interface it wants. DC01 replies with the dynamic port the DRSUAPI interface is actually listening on right now: 49685. The next connection goes straight there.",
+   "facts": [
+    [
+     "Endpoint mapper",
+     "TCP 135"
+    ],
+    [
+     "Call",
+     "3 (ept_map)"
+    ],
+    [
+     "Mapped port",
+     "49685"
+    ]
+   ],
+   "events": [
+    {
+     "from": "dc02",
+     "to": "dc01",
+     "color": "teal",
+     "label": "ept_map",
+     "lines": [
+      "where is the",
+      "DRSUAPI interface?"
+     ],
+     "time": 7.138705,
+     "src": "192.168.50.11",
+     "dst": "192.168.50.10",
+     "proto": "EPM",
+     "info": "Request: ept_map",
+     "len": 222,
+     "bytes": "00155d006c0100155d006c040800450200d06ef3400080060000c0a8320bc0a8320aee6f0087101f125795524429501800ffe62800000500000310000000a800000002000000900000000100030001000000000000000000000000000000000000000000000002000000000000004b000000000000004b000000050013000d354251e3064bd111ab0400c04fc2dcd204000200000013000d045d888aeb1cc9119fe808002b10486002000200000001000b020000000100070200008701000904000000000000000000000000000000000000000000000000000004000000",
+     "fields": [
+      {
+       "path": "eth",
+       "label": "Ethernet II",
+       "offset": 0,
+       "length": 14,
+       "value": "00:15:5d:00:6c:04 → 00:15:5d:00:6c:01",
+       "note": "Link layer: the frame as it crossed the virtual switch.",
+       "depth": 0
+      },
+      {
+       "path": "eth.dst",
+       "label": "Destination MAC",
+       "offset": 0,
+       "length": 6,
+       "value": "00:15:5d:00:6c:01",
+       "note": "Hardware address of the next hop. 00:15:5d is the Hyper-V prefix.",
+       "depth": 1
+      },
+      {
+       "path": "eth.src",
+       "label": "Source MAC",
+       "offset": 6,
+       "length": 6,
+       "value": "00:15:5d:00:6c:04",
+       "note": "Hardware address of the sender's virtual NIC.",
+       "depth": 1
+      },
+      {
+       "path": "eth.type",
+       "label": "EtherType",
+       "offset": 12,
+       "length": 2,
+       "value": "0x0800",
+       "note": "0x0800 means an IPv4 packet follows.",
+       "depth": 1
+      },
+      {
+       "path": "ip",
+       "label": "Internet Protocol v4",
+       "offset": 14,
+       "length": 20,
+       "value": "192.168.50.11 → 192.168.50.10",
+       "note": "Network layer: which host sent it and which host it is for.",
+       "depth": 0
+      },
+      {
+       "path": "ip.len",
+       "label": "Total length",
+       "offset": 16,
+       "length": 2,
+       "value": "208",
+       "note": "Bytes in this IP packet, header included.",
+       "depth": 1
+      },
+      {
+       "path": "ip.ttl",
+       "label": "Time to live",
+       "offset": 22,
+       "length": 1,
+       "value": "128",
+       "note": "Hop limit. Windows starts at 128.",
+       "depth": 1
+      },
+      {
+       "path": "ip.proto",
+       "label": "Protocol",
+       "offset": 23,
+       "length": 1,
+       "value": "6 (TCP)",
+       "note": "Which transport protocol is inside.",
+       "depth": 1
+      },
+      {
+       "path": "ip.src",
+       "label": "Source address",
+       "offset": 26,
+       "length": 4,
+       "value": "192.168.50.11",
+       "note": "Lab address of the sender.",
+       "depth": 1
+      },
+      {
+       "path": "ip.dst",
+       "label": "Destination address",
+       "offset": 30,
+       "length": 4,
+       "value": "192.168.50.10",
+       "note": "Lab address of the receiver.",
+       "depth": 1
+      },
+      {
+       "path": "tcp",
+       "label": "Transmission Control Protocol",
+       "offset": 34,
+       "length": 20,
+       "value": "61039 → 135 [PSH, ACK]",
+       "note": "Transport layer: a reliable, ordered byte stream.",
+       "depth": 0
+      },
+      {
+       "path": "tcp.srcport",
+       "label": "Source port",
+       "offset": 34,
+       "length": 2,
+       "value": "61039",
+       "note": "Ephemeral port chosen by the client.",
+       "depth": 1
+      },
+      {
+       "path": "tcp.dstport",
+       "label": "Destination port",
+       "offset": 36,
+       "length": 2,
+       "value": "135",
+       "note": "Ephemeral port chosen by the client.",
+       "depth": 1
+      },
+      {
+       "path": "tcp.seq",
+       "label": "Sequence number",
+       "offset": 38,
+       "length": 4,
+       "value": "270471767",
+       "note": "Position of this data in the stream. Random start, so it differs in every capture.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.ack",
+       "label": "Acknowledgment number",
+       "offset": 42,
+       "length": 4,
+       "value": "2505196585",
+       "note": "Next byte expected from the other side.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.flags",
+       "label": "Flags",
+       "offset": 47,
+       "length": 1,
+       "value": "PSH, ACK",
+       "note": "PSH: hand the data to the application now. ACK: the acknowledgment number is valid.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc",
+       "label": "DCERPC Request",
+       "offset": 54,
+       "length": 168,
+       "value": "Request, call 2",
+       "note": "DCE/RPC: the remote-procedure-call framing Windows uses for directory replication.",
+       "depth": 0
+      },
+      {
+       "path": "dcerpc.ver",
+       "label": "Version",
+       "offset": 54,
+       "length": 2,
+       "value": "5.0",
+       "note": "Connection-oriented DCE/RPC is version 5.0.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.ptype",
+       "label": "PDU type",
+       "offset": 56,
+       "length": 1,
+       "value": "0 (Request)",
+       "note": "Which kind of RPC message this is.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.pfc",
+       "label": "Flags",
+       "offset": 57,
+       "length": 1,
+       "value": "first+last",
+       "note": "first/last fragment markers. A big reply is split across several PDUs.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.drep",
+       "label": "Data representation",
+       "offset": 58,
+       "length": 4,
+       "value": "little-endian, ASCII, IEEE",
+       "note": "How integers and characters are encoded, negotiated per connection.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.frag-len",
+       "label": "Fragment length",
+       "offset": 62,
+       "length": 2,
+       "value": "168",
+       "note": "Total length of this PDU.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.auth-len",
+       "label": "Auth length",
+       "offset": 64,
+       "length": 2,
+       "value": "0",
+       "note": "No authentication trailer on this PDU.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.call-id",
+       "label": "Call ID",
+       "offset": 66,
+       "length": 4,
+       "value": "2",
+       "note": "Ties a response back to its request on the connection.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.alloc-hint",
+       "label": "Alloc hint",
+       "offset": 70,
+       "length": 4,
+       "value": "144",
+       "note": "Hint for the total size of the arguments, across all fragments.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.opnum",
+       "label": "Operation",
+       "offset": 76,
+       "length": 2,
+       "value": "3 (ept_map)",
+       "note": "Which method on the interface is being called.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.ept",
+       "label": "Endpoint map query",
+       "offset": 78,
+       "length": 144,
+       "value": "which port is this interface on?",
+       "note": "The endpoint mapper on TCP 135 turns an interface UUID into the dynamic port it listens on.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.ept.interface",
+       "label": "Interface asked for",
+       "offset": 127,
+       "length": 16,
+       "value": "DRSUAPI (AD replication, MS-DRSR)",
+       "note": "The service the client wants a port for.",
+       "depth": 2
+      }
+     ],
+     "layers": [
+      {
+       "name": "Ethernet",
+       "length": 14
+      },
+      {
+       "name": "IPv4",
+       "length": 20
+      },
+      {
+       "name": "TCP",
+       "length": 20
+      },
+      {
+       "name": "EPM",
+       "length": 168
+      }
+     ],
+     "transport": "TCP",
+     "source": {
+      "pcap": "dc02.pcapng",
+      "frame": 217
+     }
+    },
+    {
+     "from": "dc01",
+     "to": "dc02",
+     "color": "teal",
+     "label": "ept_map resp",
+     "lines": [
+      "it is on",
+      "port {{e1:dcerpc.ept.port}}"
+     ],
+     "time": 7.139286,
+     "src": "192.168.50.10",
+     "dst": "192.168.50.11",
+     "proto": "EPM",
+     "info": "Response (port 49685)",
+     "len": 226,
+     "bytes": "00155d006c0400155d006c010800450200d4a25b400080067260c0a8320ac0a8320b0087ee6f95524429101f12ff501800fef54300000500020310000000ac00000002000000940000000100000000000000000000000000000000000000000000000100000004000000000000000000000000000000010000000000000003000000000000004b000000000000004b000000050013000d354251e3064bd111ab0400c04fc2dcd204000200000013000d045d888aeb1cc9119fe808002b10486002000200000001000b020000000100070200c2150100090400c0a8320a0000000000",
+     "fields": [
+      {
+       "path": "eth",
+       "label": "Ethernet II",
+       "offset": 0,
+       "length": 14,
+       "value": "00:15:5d:00:6c:01 → 00:15:5d:00:6c:04",
+       "note": "Link layer: the frame as it crossed the virtual switch.",
+       "depth": 0
+      },
+      {
+       "path": "eth.dst",
+       "label": "Destination MAC",
+       "offset": 0,
+       "length": 6,
+       "value": "00:15:5d:00:6c:04",
+       "note": "Hardware address of the next hop. 00:15:5d is the Hyper-V prefix.",
+       "depth": 1
+      },
+      {
+       "path": "eth.src",
+       "label": "Source MAC",
+       "offset": 6,
+       "length": 6,
+       "value": "00:15:5d:00:6c:01",
+       "note": "Hardware address of the sender's virtual NIC.",
+       "depth": 1
+      },
+      {
+       "path": "eth.type",
+       "label": "EtherType",
+       "offset": 12,
+       "length": 2,
+       "value": "0x0800",
+       "note": "0x0800 means an IPv4 packet follows.",
+       "depth": 1
+      },
+      {
+       "path": "ip",
+       "label": "Internet Protocol v4",
+       "offset": 14,
+       "length": 20,
+       "value": "192.168.50.10 → 192.168.50.11",
+       "note": "Network layer: which host sent it and which host it is for.",
+       "depth": 0
+      },
+      {
+       "path": "ip.len",
+       "label": "Total length",
+       "offset": 16,
+       "length": 2,
+       "value": "212",
+       "note": "Bytes in this IP packet, header included.",
+       "depth": 1
+      },
+      {
+       "path": "ip.ttl",
+       "label": "Time to live",
+       "offset": 22,
+       "length": 1,
+       "value": "128",
+       "note": "Hop limit. Windows starts at 128.",
+       "depth": 1
+      },
+      {
+       "path": "ip.proto",
+       "label": "Protocol",
+       "offset": 23,
+       "length": 1,
+       "value": "6 (TCP)",
+       "note": "Which transport protocol is inside.",
+       "depth": 1
+      },
+      {
+       "path": "ip.src",
+       "label": "Source address",
+       "offset": 26,
+       "length": 4,
+       "value": "192.168.50.10",
+       "note": "Lab address of the sender.",
+       "depth": 1
+      },
+      {
+       "path": "ip.dst",
+       "label": "Destination address",
+       "offset": 30,
+       "length": 4,
+       "value": "192.168.50.11",
+       "note": "Lab address of the receiver.",
+       "depth": 1
+      },
+      {
+       "path": "tcp",
+       "label": "Transmission Control Protocol",
+       "offset": 34,
+       "length": 20,
+       "value": "135 → 61039 [PSH, ACK]",
+       "note": "Transport layer: a reliable, ordered byte stream.",
+       "depth": 0
+      },
+      {
+       "path": "tcp.srcport",
+       "label": "Source port",
+       "offset": 34,
+       "length": 2,
+       "value": "135",
+       "note": "Ephemeral port chosen by the client.",
+       "depth": 1
+      },
+      {
+       "path": "tcp.dstport",
+       "label": "Destination port",
+       "offset": 36,
+       "length": 2,
+       "value": "61039",
+       "note": "Ephemeral port chosen by the client.",
+       "depth": 1
+      },
+      {
+       "path": "tcp.seq",
+       "label": "Sequence number",
+       "offset": 38,
+       "length": 4,
+       "value": "2505196585",
+       "note": "Position of this data in the stream. Random start, so it differs in every capture.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.ack",
+       "label": "Acknowledgment number",
+       "offset": 42,
+       "length": 4,
+       "value": "270471935",
+       "note": "Next byte expected from the other side.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.flags",
+       "label": "Flags",
+       "offset": 47,
+       "length": 1,
+       "value": "PSH, ACK",
+       "note": "PSH: hand the data to the application now. ACK: the acknowledgment number is valid.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc",
+       "label": "DCERPC Response",
+       "offset": 54,
+       "length": 172,
+       "value": "Response, call 2",
+       "note": "DCE/RPC: the remote-procedure-call framing Windows uses for directory replication.",
+       "depth": 0
+      },
+      {
+       "path": "dcerpc.ver",
+       "label": "Version",
+       "offset": 54,
+       "length": 2,
+       "value": "5.0",
+       "note": "Connection-oriented DCE/RPC is version 5.0.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.ptype",
+       "label": "PDU type",
+       "offset": 56,
+       "length": 1,
+       "value": "2 (Response)",
+       "note": "Which kind of RPC message this is.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.pfc",
+       "label": "Flags",
+       "offset": 57,
+       "length": 1,
+       "value": "first+last",
+       "note": "first/last fragment markers. A big reply is split across several PDUs.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.drep",
+       "label": "Data representation",
+       "offset": 58,
+       "length": 4,
+       "value": "little-endian, ASCII, IEEE",
+       "note": "How integers and characters are encoded, negotiated per connection.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.frag-len",
+       "label": "Fragment length",
+       "offset": 62,
+       "length": 2,
+       "value": "172",
+       "note": "Total length of this PDU.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.auth-len",
+       "label": "Auth length",
+       "offset": 64,
+       "length": 2,
+       "value": "0",
+       "note": "No authentication trailer on this PDU.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.call-id",
+       "label": "Call ID",
+       "offset": 66,
+       "length": 4,
+       "value": "2",
+       "note": "Ties a response back to its request on the connection.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.alloc-hint",
+       "label": "Alloc hint",
+       "offset": 70,
+       "length": 4,
+       "value": "148",
+       "note": "Hint for the total size of the results, across all fragments.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.ept",
+       "label": "Endpoint map result",
+       "offset": 78,
+       "length": 148,
+       "value": "bindings for the interface",
+       "note": "The endpoint mapper on TCP 135 turns an interface UUID into the dynamic port it listens on.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.ept.port",
+       "label": "TCP port",
+       "offset": 210,
+       "length": 2,
+       "value": "49685",
+       "note": "The dynamic port where the DRSUAPI interface is listening. Replication connects here next.",
+       "depth": 2
+      },
+      {
+       "path": "dcerpc.ept.interface",
+       "label": "Interface asked for",
+       "offset": 151,
+       "length": 16,
+       "value": "DRSUAPI (AD replication, MS-DRSR)",
+       "note": "The service the client wants a port for.",
+       "depth": 2
+      }
+     ],
+     "layers": [
+      {
+       "name": "Ethernet",
+       "length": 14
+      },
+      {
+       "name": "IPv4",
+       "length": 20
+      },
+      {
+       "name": "TCP",
+       "length": 20
+      },
+      {
+       "name": "EPM",
+       "length": 172
+      }
+     ],
+     "transport": "TCP",
+     "source": {
+      "pcap": "dc02.pcapng",
+      "frame": 218
+     }
+    }
+   ]
+  },
+  {
+   "title": "Bind the interface, sealed",
+   "desc": "DC02 binds DRSUAPI (AD replication, MS-DRSR) v4.0 at auth level 6 (privacy).",
+   "detail": "On that port DC02 binds the DRSUAPI interface and, inside the bind, presents a Kerberos token (auth type 9 (SPNEGO)). It asks for the strongest protection, auth level 6 (privacy), which encrypts every argument and result rather than only signing it. The first call on the interface is 0 (IDL_DRSBind), which opens a replication session and agrees on capabilities.",
+   "facts": [
+    [
+     "Interface",
+     "DRSUAPI (AD replication, MS-DRSR) v4.0"
+    ],
+    [
+     "Auth type",
+     "9 (SPNEGO)"
+    ],
+    [
+     "Auth level",
+     "6 (privacy)"
+    ],
+    [
+     "First call",
+     "0 (IDL_DRSBind)"
+    ]
+   ],
+   "events": [
+    {
+     "from": "dc02",
+     "to": "dc01",
+     "color": "amber",
+     "label": "DCERPC Bind",
+     "lines": [
+      "bind DRSUAPI",
+      "seal everything"
+     ],
+     "time": 7.141099,
+     "src": "192.168.50.11",
+     "dst": "192.168.50.10",
+     "proto": "DRSUAPI",
+     "info": "Bind: DRSUAPI (AD replication, MS-DRSR)",
+     "len": 2106,
+     "bytes": "00155d006c0100155d006c040800450200006ef6400080060000c0a8320bc0a8320aee70c215721391ecd9ac5e6f501800ffe56c000005000b071000000004085c0702000000d016d016000000000300000000000100354251e3064bd111ab0400c04fc2dcd204000000045d888aeb1cc9119fe808002b1048600200000001000100354251e3064bd111ab0400c04fc2dcd20400000033057171babe37498319b5dbef9ccc360100000002000100354251e3064bd111ab0400c04fc2dcd2040000002c1cb76c1298404503000000000000000100000009060000000000006082075806062b0601050502a082074c30820748a030302e06092a864882f71201020206092a864886f712010202060a2b06010401823702021e060a2b06010401823702020aa28207120482070e6e82070a30820706a003020105a10302010ea20703050020000000a3820525618205213082051da003020105a10a1b08434f52502e4c4142a22a3028a003020102a121301f1b046c6461701b0d444330312e636f72702e6c61621b08636f72702e6c6162a38204dc308204d8a003020112a103020103a28204ca048204c61788520743cf2a165e4e6ae94ff36525159bd0113be0523cb4d076098af4dd380aed3a4a89356d824e93a77deda784b1adf0228a22b7a76f076c2fd03d1d93d5d8d3dcb79db1662cc9faeb445671589a3334e4d0e857fc170cb06491b2b0adfb63e5aec47cf515c571fd9a5fbb20a92c86fb831954a59f7db6f1d62e61fb39cd7f9780065614dcbab79f2a2310edd089c6294efb1b6104382dbc7852ddb2a96229d75081afdf0336b8f212fcea198fd85950be4079f89d9bf03f95afd3d5a9cf342e03d858415ef67f22f7e79cf3e87df2db114ca4beb8cf8a4bf967eb193412c076b360703ed6f3397d4e480a354e7f800e89680733637cdc2920a95c0d89d544f9240f2a58ce45c68f055ee14f2c5be4acdc5bf9efb7005e835804558bdd12a57e8f64ccd6d96a3ce4a599b26d41ab881907d0deac15ef789f988a064c07c884e4a03ae3a3a89cb9f78024352e371099549a5d0563ebcf65f354d8bd6bd3d36830befca1d4907933f022dd0123b6b93c87c8d04261d2e04596961e8f33301c73b0040219b7683f74217f1ff82899e3b906e7606787baed481d9f0e7479e3145c58df5bc7d29e28f89b43b9483746b694cf44f368d9ed1c6e0f65b54155d0c34e669a04b81f704618ed9dccf9ccb63cc1947e8f78cc3de6ec08166f78d6631e8e01d758dffdd21db3ba939183ab8247191d9403b24330d37cace0731501e3e8b613f8451b523ba027e3423298dc482c967d25a3d0411d6520b12842cbe313d577229376fc7674f90a581603e789e199beabe4d9126e8072dd8d2efc480f48cadb9cee98644157a8ff6aaf36f90f4a678a16e0a94c7642b5c97674887a61196d804f89d70448076c8ce7f8953f7dfbbfe9557e3286b4c91be6db6ebf081ce6bd03e076ca52630ada1af70c1a09e3098461ee2afb2258796d7ee03a2f17b3abaadd31743a99485814a8729dd6f3a63384e423f5541628a130f8c9bde3d5cd2db12f298d182087117d35ba9b04ae42b795d93f4a3135c9745afcd02b118d0640624374133ba7f9ccb79fc30f3ecb9d78bf5fcd2f39007af6951796f396be7fcba426fb1931f0df438b9345a5d687ff76aaa84b5fbf234812cac29b2fe4bddc1947b74e4cd462cfd60d1720b2dd88e742994503d63839feb49a3e0b9813edddc102e16762a796e28288612d08bec1f5517d11d2a089206a4a0211c1d33151d914fdeee52af979b63bf80128de2a9a48fd2e84baa64300fc0aeb8d8d7dedb90eeabaebcb68808b8924e478c5597f238d08749f8c65c16c397de2f1f4535ecb218d9ff28c5104685346d062d80a614d74ffac9ca4498bcff021679dec972ecea25bbb2df4aad8a7e258d43a605ace649e477b7cf0f93b8daf52fc59771297fafab442e1c2dc8c1ed48b065d629d38498f679e920ffcf0c7dcf393e35b449362a80f330aa91dd60ff61d26335c98de57b3fb89979f0ecbc7b77851e3117379abe8261ba993672facbecdd83269577082e9df03ffd4c0d3859baf664174aff17908500293e18652fa6a74b82e79e13d1fadb15e88f5c946ee2fcaaa95a433e708669e8755c56b202161865c29552556b4a7a0103b83c4485f48cd2ba75be13dabc627853777da963a33e0cc3a426c5a846257bad5563ad3ae1329a262cca5623e8d77dd1f960358ca40bf96c175bab14678d2e17729abd0c08d57d9d10f632d32e55bb4822a82701d4fa48201c6308201c2a003020112a28201b9048201b5251ca8349fed7697002bcbffff31f3fa9e7ccff475136491e2e8f00c31b6a39dc011e0bfa63230db744a980058e352c1e61139d06cb76be79eb4ab6c0fa37d182d274c23dd072af6317c02764f86fc3dcdf233e4d663d29a55397626d45c3bb66ebd97da77fd3e573524e17ec012e4408a60172b8d18f0c8c19d4928fa53b1d10bad3cc42c09fa9b581af96fce14ed00abb8fc8541ea73ad51da8ad1ade204f28b90e18565465e11ecbc18199e7dfcb950a3b827792380947ebc9f19b6e577f5be4887383b713108ccab7f2a2aacf53201feb44b6551314a9f57bda0463a6333545de9e6056f08707199144a0030f052f06bd32e66db0da87e37c5f65eb54559ce308ea24dcbb3ca6615f19eb6a1de56fc2e65403a936e334c57db4f19fc65a9d3cb28c351f8c4287a9485295fe3f042d35c898ef21f2ebf0c3581bc50893f33f62f0b0f90380f0ea874114518bcd53ba8f22382bd58606916f1bed7932f3123c47a94ad8be5312a01c9b7ba1fc51a1f60a8b6e6fadc699a6c426c2473d24e50310cbd7f1c240b0b9835dd7e8112e05354c482b0f5ece0ea580bf411266e29f3f6f21704aa0e4af920b675ad8b6ed13190d8f61180",
+     "fields": [
+      {
+       "path": "eth",
+       "label": "Ethernet II",
+       "offset": 0,
+       "length": 14,
+       "value": "00:15:5d:00:6c:04 → 00:15:5d:00:6c:01",
+       "note": "Link layer: the frame as it crossed the virtual switch.",
+       "depth": 0
+      },
+      {
+       "path": "eth.dst",
+       "label": "Destination MAC",
+       "offset": 0,
+       "length": 6,
+       "value": "00:15:5d:00:6c:01",
+       "note": "Hardware address of the next hop. 00:15:5d is the Hyper-V prefix.",
+       "depth": 1
+      },
+      {
+       "path": "eth.src",
+       "label": "Source MAC",
+       "offset": 6,
+       "length": 6,
+       "value": "00:15:5d:00:6c:04",
+       "note": "Hardware address of the sender's virtual NIC.",
+       "depth": 1
+      },
+      {
+       "path": "eth.type",
+       "label": "EtherType",
+       "offset": 12,
+       "length": 2,
+       "value": "0x0800",
+       "note": "0x0800 means an IPv4 packet follows.",
+       "depth": 1
+      },
+      {
+       "path": "ip",
+       "label": "Internet Protocol v4",
+       "offset": 14,
+       "length": 20,
+       "value": "192.168.50.11 → 192.168.50.10",
+       "note": "Network layer: which host sent it and which host it is for.",
+       "depth": 0
+      },
+      {
+       "path": "ip.len",
+       "label": "Total length",
+       "offset": 16,
+       "length": 2,
+       "value": "0 (large send offload; 2092 bytes)",
+       "note": "Zero here because Windows used large send offload: it gave the virtual NIC one big packet, and the NIC splits it into normal-sized segments and fills in each length. The capture saw it before the split.",
+       "depth": 1
+      },
+      {
+       "path": "ip.ttl",
+       "label": "Time to live",
+       "offset": 22,
+       "length": 1,
+       "value": "128",
+       "note": "Hop limit. Windows starts at 128.",
+       "depth": 1
+      },
+      {
+       "path": "ip.proto",
+       "label": "Protocol",
+       "offset": 23,
+       "length": 1,
+       "value": "6 (TCP)",
+       "note": "Which transport protocol is inside.",
+       "depth": 1
+      },
+      {
+       "path": "ip.src",
+       "label": "Source address",
+       "offset": 26,
+       "length": 4,
+       "value": "192.168.50.11",
+       "note": "Lab address of the sender.",
+       "depth": 1
+      },
+      {
+       "path": "ip.dst",
+       "label": "Destination address",
+       "offset": 30,
+       "length": 4,
+       "value": "192.168.50.10",
+       "note": "Lab address of the receiver.",
+       "depth": 1
+      },
+      {
+       "path": "tcp",
+       "label": "Transmission Control Protocol",
+       "offset": 34,
+       "length": 20,
+       "value": "61040 → 49685 [PSH, ACK]",
+       "note": "Transport layer: a reliable, ordered byte stream.",
+       "depth": 0
+      },
+      {
+       "path": "tcp.srcport",
+       "label": "Source port",
+       "offset": 34,
+       "length": 2,
+       "value": "61040",
+       "note": "Ephemeral port chosen by the client.",
+       "depth": 1
+      },
+      {
+       "path": "tcp.dstport",
+       "label": "Destination port",
+       "offset": 36,
+       "length": 2,
+       "value": "49685",
+       "note": "Ephemeral port chosen by the client.",
+       "depth": 1
+      },
+      {
+       "path": "tcp.seq",
+       "label": "Sequence number",
+       "offset": 38,
+       "length": 4,
+       "value": "1913885164",
+       "note": "Position of this data in the stream. Random start, so it differs in every capture.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.ack",
+       "label": "Acknowledgment number",
+       "offset": 42,
+       "length": 4,
+       "value": "3651952239",
+       "note": "Next byte expected from the other side.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.flags",
+       "label": "Flags",
+       "offset": 47,
+       "length": 1,
+       "value": "PSH, ACK",
+       "note": "PSH: hand the data to the application now. ACK: the acknowledgment number is valid.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc",
+       "label": "DCERPC Bind",
+       "offset": 54,
+       "length": 2052,
+       "value": "Bind, call 2",
+       "note": "DCE/RPC: the remote-procedure-call framing Windows uses for directory replication.",
+       "depth": 0
+      },
+      {
+       "path": "dcerpc.ver",
+       "label": "Version",
+       "offset": 54,
+       "length": 2,
+       "value": "5.0",
+       "note": "Connection-oriented DCE/RPC is version 5.0.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.ptype",
+       "label": "PDU type",
+       "offset": 56,
+       "length": 1,
+       "value": "11 (Bind)",
+       "note": "Which kind of RPC message this is.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.pfc",
+       "label": "Flags",
+       "offset": 57,
+       "length": 1,
+       "value": "first+last",
+       "note": "first/last fragment markers. A big reply is split across several PDUs.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.drep",
+       "label": "Data representation",
+       "offset": 58,
+       "length": 4,
+       "value": "little-endian, ASCII, IEEE",
+       "note": "How integers and characters are encoded, negotiated per connection.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.frag-len",
+       "label": "Fragment length",
+       "offset": 62,
+       "length": 2,
+       "value": "2052",
+       "note": "Total length of this PDU.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.auth-len",
+       "label": "Auth length",
+       "offset": 64,
+       "length": 2,
+       "value": "1884",
+       "note": "Length of the authentication trailer at the end of the PDU.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.call-id",
+       "label": "Call ID",
+       "offset": 66,
+       "length": 4,
+       "value": "2",
+       "note": "Ties a response back to its request on the connection.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.max-xmit",
+       "label": "Max xmit frag",
+       "offset": 70,
+       "length": 2,
+       "value": "5840",
+       "note": "Largest PDU each side will send.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.num-ctx",
+       "label": "Context items",
+       "offset": 78,
+       "length": 1,
+       "value": "3",
+       "note": "Each context proposes one interface and a transfer syntax.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.ctx0.interface",
+       "label": "Abstract syntax (interface)",
+       "offset": 86,
+       "length": 20,
+       "value": "DRSUAPI (AD replication, MS-DRSR) v4.0",
+       "note": "The interface being requested. This is what names the service: DRSUAPI is replication.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.ctx1.interface",
+       "label": "Abstract syntax (interface)",
+       "offset": 130,
+       "length": 20,
+       "value": "DRSUAPI (AD replication, MS-DRSR) v4.0",
+       "note": "An additional proposed interface.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.ctx2.interface",
+       "label": "Abstract syntax (interface)",
+       "offset": 174,
+       "length": 20,
+       "value": "DRSUAPI (AD replication, MS-DRSR) v4.0",
+       "note": "An additional proposed interface.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.auth",
+       "label": "Auth trailer",
+       "offset": 214,
+       "length": 1892,
+       "value": "SPNEGO, privacy",
+       "note": "Who the caller is and how strongly the call is protected.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.auth.type",
+       "label": "Auth type",
+       "offset": 214,
+       "length": 1,
+       "value": "9 (SPNEGO)",
+       "note": "The authentication service. SPNEGO negotiates Kerberos between the two DCs.",
+       "depth": 2
+      },
+      {
+       "path": "dcerpc.auth.level",
+       "label": "Auth level",
+       "offset": 215,
+       "length": 1,
+       "value": "6 (privacy)",
+       "note": "Packet privacy: every argument and result is encrypted, not just signed.",
+       "depth": 2
+      },
+      {
+       "path": "dcerpc.auth.token",
+       "label": "Security blob",
+       "offset": 222,
+       "length": 1884,
+       "value": "SPNEGO / GSS-API",
+       "note": "Authentication token carried inside SMB. SPNEGO lets the two sides pick Kerberos or NTLM.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.auth.token.oid",
+       "label": "GSS mechanism",
+       "offset": 226,
+       "length": 8,
+       "value": "1.3.6.1.5.5.2 (SPNEGO)",
+       "note": "Says the token is SPNEGO.",
+       "depth": 2
+      },
+      {
+       "path": "dcerpc.auth.token.mechTypes",
+       "label": "mechTypes",
+       "offset": 242,
+       "length": 50,
+       "value": "Kerberos 5 (Microsoft OID), Kerberos 5, NEGOEX, NTLMSSP",
+       "note": "Mechanisms offered, best first. Kerberos first means NTLM is only a fallback.",
+       "depth": 2
+      }
+     ],
+     "layers": [
+      {
+       "name": "Ethernet",
+       "length": 14
+      },
+      {
+       "name": "IPv4",
+       "length": 20
+      },
+      {
+       "name": "TCP",
+       "length": 20
+      },
+      {
+       "name": "DRSUAPI",
+       "length": 2052
+      }
+     ],
+     "transport": "TCP",
+     "source": {
+      "pcap": "dc02.pcapng",
+      "frame": 222
+     }
+    },
+    {
+     "from": "dc02",
+     "to": "dc01",
+     "color": "amber",
+     "label": "DsBind",
+     "lines": [
+      "open the",
+      "replication session"
+     ],
+     "time": 7.144112,
+     "src": "192.168.50.11",
+     "dst": "192.168.50.10",
+     "proto": "DRSUAPI",
+     "info": "Request: IDL_DRSBind",
+     "len": 322,
+     "bytes": "00155d006c0100155d006c040800450201346efc400080060000c0a8320bc0a8320aee70c21572139accd9ac5ff4501800fee68c000005000003100000000c014c000200000094000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000009060c000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+     "fields": [
+      {
+       "path": "eth",
+       "label": "Ethernet II",
+       "offset": 0,
+       "length": 14,
+       "value": "00:15:5d:00:6c:04 → 00:15:5d:00:6c:01",
+       "note": "Link layer: the frame as it crossed the virtual switch.",
+       "depth": 0
+      },
+      {
+       "path": "eth.dst",
+       "label": "Destination MAC",
+       "offset": 0,
+       "length": 6,
+       "value": "00:15:5d:00:6c:01",
+       "note": "Hardware address of the next hop. 00:15:5d is the Hyper-V prefix.",
+       "depth": 1
+      },
+      {
+       "path": "eth.src",
+       "label": "Source MAC",
+       "offset": 6,
+       "length": 6,
+       "value": "00:15:5d:00:6c:04",
+       "note": "Hardware address of the sender's virtual NIC.",
+       "depth": 1
+      },
+      {
+       "path": "eth.type",
+       "label": "EtherType",
+       "offset": 12,
+       "length": 2,
+       "value": "0x0800",
+       "note": "0x0800 means an IPv4 packet follows.",
+       "depth": 1
+      },
+      {
+       "path": "ip",
+       "label": "Internet Protocol v4",
+       "offset": 14,
+       "length": 20,
+       "value": "192.168.50.11 → 192.168.50.10",
+       "note": "Network layer: which host sent it and which host it is for.",
+       "depth": 0
+      },
+      {
+       "path": "ip.len",
+       "label": "Total length",
+       "offset": 16,
+       "length": 2,
+       "value": "308",
+       "note": "Bytes in this IP packet, header included.",
+       "depth": 1
+      },
+      {
+       "path": "ip.ttl",
+       "label": "Time to live",
+       "offset": 22,
+       "length": 1,
+       "value": "128",
+       "note": "Hop limit. Windows starts at 128.",
+       "depth": 1
+      },
+      {
+       "path": "ip.proto",
+       "label": "Protocol",
+       "offset": 23,
+       "length": 1,
+       "value": "6 (TCP)",
+       "note": "Which transport protocol is inside.",
+       "depth": 1
+      },
+      {
+       "path": "ip.src",
+       "label": "Source address",
+       "offset": 26,
+       "length": 4,
+       "value": "192.168.50.11",
+       "note": "Lab address of the sender.",
+       "depth": 1
+      },
+      {
+       "path": "ip.dst",
+       "label": "Destination address",
+       "offset": 30,
+       "length": 4,
+       "value": "192.168.50.10",
+       "note": "Lab address of the receiver.",
+       "depth": 1
+      },
+      {
+       "path": "tcp",
+       "label": "Transmission Control Protocol",
+       "offset": 34,
+       "length": 20,
+       "value": "61040 → 49685 [PSH, ACK]",
+       "note": "Transport layer: a reliable, ordered byte stream.",
+       "depth": 0
+      },
+      {
+       "path": "tcp.srcport",
+       "label": "Source port",
+       "offset": 34,
+       "length": 2,
+       "value": "61040",
+       "note": "Ephemeral port chosen by the client.",
+       "depth": 1
+      },
+      {
+       "path": "tcp.dstport",
+       "label": "Destination port",
+       "offset": 36,
+       "length": 2,
+       "value": "49685",
+       "note": "Ephemeral port chosen by the client.",
+       "depth": 1
+      },
+      {
+       "path": "tcp.seq",
+       "label": "Sequence number",
+       "offset": 38,
+       "length": 4,
+       "value": "1913887436",
+       "note": "Position of this data in the stream. Random start, so it differs in every capture.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.ack",
+       "label": "Acknowledgment number",
+       "offset": 42,
+       "length": 4,
+       "value": "3651952628",
+       "note": "Next byte expected from the other side.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.flags",
+       "label": "Flags",
+       "offset": 47,
+       "length": 1,
+       "value": "PSH, ACK",
+       "note": "PSH: hand the data to the application now. ACK: the acknowledgment number is valid.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc",
+       "label": "DCERPC Request",
+       "offset": 54,
+       "length": 268,
+       "value": "Request, call 2",
+       "note": "DCE/RPC: the remote-procedure-call framing Windows uses for directory replication.",
+       "depth": 0
+      },
+      {
+       "path": "dcerpc.ver",
+       "label": "Version",
+       "offset": 54,
+       "length": 2,
+       "value": "5.0",
+       "note": "Connection-oriented DCE/RPC is version 5.0.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.ptype",
+       "label": "PDU type",
+       "offset": 56,
+       "length": 1,
+       "value": "0 (Request)",
+       "note": "Which kind of RPC message this is.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.pfc",
+       "label": "Flags",
+       "offset": 57,
+       "length": 1,
+       "value": "first+last",
+       "note": "first/last fragment markers. A big reply is split across several PDUs.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.drep",
+       "label": "Data representation",
+       "offset": 58,
+       "length": 4,
+       "value": "little-endian, ASCII, IEEE",
+       "note": "How integers and characters are encoded, negotiated per connection.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.frag-len",
+       "label": "Fragment length",
+       "offset": 62,
+       "length": 2,
+       "value": "268",
+       "note": "Total length of this PDU.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.auth-len",
+       "label": "Auth length",
+       "offset": 64,
+       "length": 2,
+       "value": "76",
+       "note": "Length of the authentication trailer at the end of the PDU.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.call-id",
+       "label": "Call ID",
+       "offset": 66,
+       "length": 4,
+       "value": "2",
+       "note": "Ties a response back to its request on the connection.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.alloc-hint",
+       "label": "Alloc hint",
+       "offset": 70,
+       "length": 4,
+       "value": "148",
+       "note": "Hint for the total size of the arguments, across all fragments.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.opnum",
+       "label": "Operation",
+       "offset": 76,
+       "length": 2,
+       "value": "0 (IDL_DRSBind)",
+       "note": "Which method on the interface is being called.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.stub",
+       "label": "Stub data (sealed)",
+       "offset": 78,
+       "length": 160,
+       "value": "160 bytes",
+       "note": "The actual directory changes (DsGetNCChanges). Replication runs with RPC packet privacy, so the payload is encrypted on the wire and shown here as ··.",
+       "depth": 1,
+       "opaque": true
+      },
+      {
+       "path": "dcerpc.auth",
+       "label": "Auth trailer",
+       "offset": 238,
+       "length": 84,
+       "value": "SPNEGO, privacy",
+       "note": "Who the caller is and how strongly the call is protected.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.auth.type",
+       "label": "Auth type",
+       "offset": 238,
+       "length": 1,
+       "value": "9 (SPNEGO)",
+       "note": "The authentication service. SPNEGO negotiates Kerberos between the two DCs.",
+       "depth": 2
+      },
+      {
+       "path": "dcerpc.auth.level",
+       "label": "Auth level",
+       "offset": 239,
+       "length": 1,
+       "value": "6 (privacy)",
+       "note": "Packet privacy: every argument and result is encrypted, not just signed.",
+       "depth": 2
+      },
+      {
+       "path": "dcerpc.auth.value",
+       "label": "Auth verifier",
+       "offset": 246,
+       "length": 76,
+       "value": "76 bytes",
+       "note": "Per-PDU signature or seal produced from the Kerberos session key; shown as ··.",
+       "depth": 2,
+       "opaque": true
+      }
+     ],
+     "layers": [
+      {
+       "name": "Ethernet",
+       "length": 14
+      },
+      {
+       "name": "IPv4",
+       "length": 20
+      },
+      {
+       "name": "TCP",
+       "length": 20
+      },
+      {
+       "name": "DRSUAPI",
+       "length": 268
+      }
+     ],
+     "transport": "TCP",
+     "source": {
+      "pcap": "dc02.pcapng",
+      "frame": 232
+     }
+    }
+   ]
+  },
+  {
+   "title": "Pull the changes",
+   "desc": "DC02 calls 3 (IDL_DRSGetNCChanges); the directory data comes back sealed.",
+   "detail": "Moments later, on its own sealed DRSUAPI connection, DC02 calls 3 (IDL_DRSGetNCChanges) with a watermark (an up-to-dateness vector) describing what it already has. DC01 returns everything DC02 is missing — the new user and its attributes. Because that connection also runs with RPC packet privacy, the payload is encrypted on the wire: the response stub is 992 bytes we cannot read, shown as ··. The framing is public; the directory it carries is not. On DC02's log (the puller records inbound replication) this is 4932 logged: replication began for naming context DC=corp,DC=lab.",
+   "facts": [
+    [
+     "Call",
+     "3 (IDL_DRSGetNCChanges)"
+    ],
+    [
+     "Reply payload",
+     "992 bytes, sealed"
+    ],
+    [
+     "DC event",
+     "4932 logged: replication began for naming context DC=corp,DC=lab"
+    ]
+   ],
+   "events": [
+    {
+     "from": "dc02",
+     "to": "dc01",
+     "color": "amber",
+     "label": "DsGetNCChanges",
+     "lines": [
+      "give me what",
+      "I am missing"
+     ],
+     "time": 35.575659,
+     "src": "192.168.50.11",
+     "dst": "192.168.50.10",
+     "proto": "DRSUAPI",
+     "info": "Request: IDL_DRSGetNCChanges",
+     "len": 562,
+     "bytes": "00155d006c0100155d006c040800450202246fc6400080060000c0a8320bc0a8320af446c215f98f4fb577bd9328501800fee77c00000500000310000000fc014c000300000084010000000003000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010060c000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+     "fields": [
+      {
+       "path": "eth",
+       "label": "Ethernet II",
+       "offset": 0,
+       "length": 14,
+       "value": "00:15:5d:00:6c:04 → 00:15:5d:00:6c:01",
+       "note": "Link layer: the frame as it crossed the virtual switch.",
+       "depth": 0
+      },
+      {
+       "path": "eth.dst",
+       "label": "Destination MAC",
+       "offset": 0,
+       "length": 6,
+       "value": "00:15:5d:00:6c:01",
+       "note": "Hardware address of the next hop. 00:15:5d is the Hyper-V prefix.",
+       "depth": 1
+      },
+      {
+       "path": "eth.src",
+       "label": "Source MAC",
+       "offset": 6,
+       "length": 6,
+       "value": "00:15:5d:00:6c:04",
+       "note": "Hardware address of the sender's virtual NIC.",
+       "depth": 1
+      },
+      {
+       "path": "eth.type",
+       "label": "EtherType",
+       "offset": 12,
+       "length": 2,
+       "value": "0x0800",
+       "note": "0x0800 means an IPv4 packet follows.",
+       "depth": 1
+      },
+      {
+       "path": "ip",
+       "label": "Internet Protocol v4",
+       "offset": 14,
+       "length": 20,
+       "value": "192.168.50.11 → 192.168.50.10",
+       "note": "Network layer: which host sent it and which host it is for.",
+       "depth": 0
+      },
+      {
+       "path": "ip.len",
+       "label": "Total length",
+       "offset": 16,
+       "length": 2,
+       "value": "548",
+       "note": "Bytes in this IP packet, header included.",
+       "depth": 1
+      },
+      {
+       "path": "ip.ttl",
+       "label": "Time to live",
+       "offset": 22,
+       "length": 1,
+       "value": "128",
+       "note": "Hop limit. Windows starts at 128.",
+       "depth": 1
+      },
+      {
+       "path": "ip.proto",
+       "label": "Protocol",
+       "offset": 23,
+       "length": 1,
+       "value": "6 (TCP)",
+       "note": "Which transport protocol is inside.",
+       "depth": 1
+      },
+      {
+       "path": "ip.src",
+       "label": "Source address",
+       "offset": 26,
+       "length": 4,
+       "value": "192.168.50.11",
+       "note": "Lab address of the sender.",
+       "depth": 1
+      },
+      {
+       "path": "ip.dst",
+       "label": "Destination address",
+       "offset": 30,
+       "length": 4,
+       "value": "192.168.50.10",
+       "note": "Lab address of the receiver.",
+       "depth": 1
+      },
+      {
+       "path": "tcp",
+       "label": "Transmission Control Protocol",
+       "offset": 34,
+       "length": 20,
+       "value": "62534 → 49685 [PSH, ACK]",
+       "note": "Transport layer: a reliable, ordered byte stream.",
+       "depth": 0
+      },
+      {
+       "path": "tcp.srcport",
+       "label": "Source port",
+       "offset": 34,
+       "length": 2,
+       "value": "62534",
+       "note": "Ephemeral port chosen by the client.",
+       "depth": 1
+      },
+      {
+       "path": "tcp.dstport",
+       "label": "Destination port",
+       "offset": 36,
+       "length": 2,
+       "value": "49685",
+       "note": "Ephemeral port chosen by the client.",
+       "depth": 1
+      },
+      {
+       "path": "tcp.seq",
+       "label": "Sequence number",
+       "offset": 38,
+       "length": 4,
+       "value": "4186918837",
+       "note": "Position of this data in the stream. Random start, so it differs in every capture.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.ack",
+       "label": "Acknowledgment number",
+       "offset": 42,
+       "length": 4,
+       "value": "2008912680",
+       "note": "Next byte expected from the other side.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.flags",
+       "label": "Flags",
+       "offset": 47,
+       "length": 1,
+       "value": "PSH, ACK",
+       "note": "PSH: hand the data to the application now. ACK: the acknowledgment number is valid.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc",
+       "label": "DCERPC Request",
+       "offset": 54,
+       "length": 508,
+       "value": "Request, call 3",
+       "note": "DCE/RPC: the remote-procedure-call framing Windows uses for directory replication.",
+       "depth": 0
+      },
+      {
+       "path": "dcerpc.ver",
+       "label": "Version",
+       "offset": 54,
+       "length": 2,
+       "value": "5.0",
+       "note": "Connection-oriented DCE/RPC is version 5.0.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.ptype",
+       "label": "PDU type",
+       "offset": 56,
+       "length": 1,
+       "value": "0 (Request)",
+       "note": "Which kind of RPC message this is.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.pfc",
+       "label": "Flags",
+       "offset": 57,
+       "length": 1,
+       "value": "first+last",
+       "note": "first/last fragment markers. A big reply is split across several PDUs.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.drep",
+       "label": "Data representation",
+       "offset": 58,
+       "length": 4,
+       "value": "little-endian, ASCII, IEEE",
+       "note": "How integers and characters are encoded, negotiated per connection.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.frag-len",
+       "label": "Fragment length",
+       "offset": 62,
+       "length": 2,
+       "value": "508",
+       "note": "Total length of this PDU.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.auth-len",
+       "label": "Auth length",
+       "offset": 64,
+       "length": 2,
+       "value": "76",
+       "note": "Length of the authentication trailer at the end of the PDU.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.call-id",
+       "label": "Call ID",
+       "offset": 66,
+       "length": 4,
+       "value": "3",
+       "note": "Ties a response back to its request on the connection.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.alloc-hint",
+       "label": "Alloc hint",
+       "offset": 70,
+       "length": 4,
+       "value": "388",
+       "note": "Hint for the total size of the arguments, across all fragments.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.opnum",
+       "label": "Operation",
+       "offset": 76,
+       "length": 2,
+       "value": "3 (IDL_DRSGetNCChanges)",
+       "note": "Which method on the interface is being called.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.stub",
+       "label": "Stub data (sealed)",
+       "offset": 78,
+       "length": 400,
+       "value": "400 bytes",
+       "note": "The actual directory changes (DsGetNCChanges). Replication runs with RPC packet privacy, so the payload is encrypted on the wire and shown here as ··.",
+       "depth": 1,
+       "opaque": true
+      },
+      {
+       "path": "dcerpc.auth",
+       "label": "Auth trailer",
+       "offset": 478,
+       "length": 84,
+       "value": "Kerberos, privacy",
+       "note": "Who the caller is and how strongly the call is protected.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.auth.type",
+       "label": "Auth type",
+       "offset": 478,
+       "length": 1,
+       "value": "16 (Kerberos)",
+       "note": "The authentication service. SPNEGO negotiates Kerberos between the two DCs.",
+       "depth": 2
+      },
+      {
+       "path": "dcerpc.auth.level",
+       "label": "Auth level",
+       "offset": 479,
+       "length": 1,
+       "value": "6 (privacy)",
+       "note": "Packet privacy: every argument and result is encrypted, not just signed.",
+       "depth": 2
+      },
+      {
+       "path": "dcerpc.auth.value",
+       "label": "Auth verifier",
+       "offset": 486,
+       "length": 76,
+       "value": "76 bytes",
+       "note": "Per-PDU signature or seal produced from the Kerberos session key; shown as ··.",
+       "depth": 2,
+       "opaque": true
+      }
+     ],
+     "layers": [
+      {
+       "name": "Ethernet",
+       "length": 14
+      },
+      {
+       "name": "IPv4",
+       "length": 20
+      },
+      {
+       "name": "TCP",
+       "length": 20
+      },
+      {
+       "name": "DRSUAPI",
+       "length": 508
+      }
+     ],
+     "transport": "TCP",
+     "source": {
+      "pcap": "dc02.pcapng",
+      "frame": 609
+     }
+    },
+    {
+     "from": "dc01",
+     "to": "dc02",
+     "color": "violet",
+     "label": "response (sealed)",
+     "lines": [
+      "here are the changes",
+      "encrypted"
+     ],
+     "time": 35.584464,
+     "src": "192.168.50.10",
+     "dst": "192.168.50.11",
+     "proto": "DRSUAPI",
+     "info": "Response (sealed)",
+     "len": 1154,
+     "bytes": "00155d006c0400155d006c01080045020474a324400080066df7c0a8320ac0a8320bc215f44677bd9328f98f51b1501800fda5fe000005000203100000004c044c0003000000d403000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010060c000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+     "fields": [
+      {
+       "path": "eth",
+       "label": "Ethernet II",
+       "offset": 0,
+       "length": 14,
+       "value": "00:15:5d:00:6c:01 → 00:15:5d:00:6c:04",
+       "note": "Link layer: the frame as it crossed the virtual switch.",
+       "depth": 0
+      },
+      {
+       "path": "eth.dst",
+       "label": "Destination MAC",
+       "offset": 0,
+       "length": 6,
+       "value": "00:15:5d:00:6c:04",
+       "note": "Hardware address of the next hop. 00:15:5d is the Hyper-V prefix.",
+       "depth": 1
+      },
+      {
+       "path": "eth.src",
+       "label": "Source MAC",
+       "offset": 6,
+       "length": 6,
+       "value": "00:15:5d:00:6c:01",
+       "note": "Hardware address of the sender's virtual NIC.",
+       "depth": 1
+      },
+      {
+       "path": "eth.type",
+       "label": "EtherType",
+       "offset": 12,
+       "length": 2,
+       "value": "0x0800",
+       "note": "0x0800 means an IPv4 packet follows.",
+       "depth": 1
+      },
+      {
+       "path": "ip",
+       "label": "Internet Protocol v4",
+       "offset": 14,
+       "length": 20,
+       "value": "192.168.50.10 → 192.168.50.11",
+       "note": "Network layer: which host sent it and which host it is for.",
+       "depth": 0
+      },
+      {
+       "path": "ip.len",
+       "label": "Total length",
+       "offset": 16,
+       "length": 2,
+       "value": "1140",
+       "note": "Bytes in this IP packet, header included.",
+       "depth": 1
+      },
+      {
+       "path": "ip.ttl",
+       "label": "Time to live",
+       "offset": 22,
+       "length": 1,
+       "value": "128",
+       "note": "Hop limit. Windows starts at 128.",
+       "depth": 1
+      },
+      {
+       "path": "ip.proto",
+       "label": "Protocol",
+       "offset": 23,
+       "length": 1,
+       "value": "6 (TCP)",
+       "note": "Which transport protocol is inside.",
+       "depth": 1
+      },
+      {
+       "path": "ip.src",
+       "label": "Source address",
+       "offset": 26,
+       "length": 4,
+       "value": "192.168.50.10",
+       "note": "Lab address of the sender.",
+       "depth": 1
+      },
+      {
+       "path": "ip.dst",
+       "label": "Destination address",
+       "offset": 30,
+       "length": 4,
+       "value": "192.168.50.11",
+       "note": "Lab address of the receiver.",
+       "depth": 1
+      },
+      {
+       "path": "tcp",
+       "label": "Transmission Control Protocol",
+       "offset": 34,
+       "length": 20,
+       "value": "49685 → 62534 [PSH, ACK]",
+       "note": "Transport layer: a reliable, ordered byte stream.",
+       "depth": 0
+      },
+      {
+       "path": "tcp.srcport",
+       "label": "Source port",
+       "offset": 34,
+       "length": 2,
+       "value": "49685",
+       "note": "Ephemeral port chosen by the client.",
+       "depth": 1
+      },
+      {
+       "path": "tcp.dstport",
+       "label": "Destination port",
+       "offset": 36,
+       "length": 2,
+       "value": "62534",
+       "note": "Ephemeral port chosen by the client.",
+       "depth": 1
+      },
+      {
+       "path": "tcp.seq",
+       "label": "Sequence number",
+       "offset": 38,
+       "length": 4,
+       "value": "2008912680",
+       "note": "Position of this data in the stream. Random start, so it differs in every capture.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.ack",
+       "label": "Acknowledgment number",
+       "offset": 42,
+       "length": 4,
+       "value": "4186919345",
+       "note": "Next byte expected from the other side.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.flags",
+       "label": "Flags",
+       "offset": 47,
+       "length": 1,
+       "value": "PSH, ACK",
+       "note": "PSH: hand the data to the application now. ACK: the acknowledgment number is valid.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc",
+       "label": "DCERPC Response",
+       "offset": 54,
+       "length": 1100,
+       "value": "Response, call 3",
+       "note": "DCE/RPC: the remote-procedure-call framing Windows uses for directory replication.",
+       "depth": 0
+      },
+      {
+       "path": "dcerpc.ver",
+       "label": "Version",
+       "offset": 54,
+       "length": 2,
+       "value": "5.0",
+       "note": "Connection-oriented DCE/RPC is version 5.0.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.ptype",
+       "label": "PDU type",
+       "offset": 56,
+       "length": 1,
+       "value": "2 (Response)",
+       "note": "Which kind of RPC message this is.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.pfc",
+       "label": "Flags",
+       "offset": 57,
+       "length": 1,
+       "value": "first+last",
+       "note": "first/last fragment markers. A big reply is split across several PDUs.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.drep",
+       "label": "Data representation",
+       "offset": 58,
+       "length": 4,
+       "value": "little-endian, ASCII, IEEE",
+       "note": "How integers and characters are encoded, negotiated per connection.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.frag-len",
+       "label": "Fragment length",
+       "offset": 62,
+       "length": 2,
+       "value": "1100",
+       "note": "Total length of this PDU.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.auth-len",
+       "label": "Auth length",
+       "offset": 64,
+       "length": 2,
+       "value": "76",
+       "note": "Length of the authentication trailer at the end of the PDU.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.call-id",
+       "label": "Call ID",
+       "offset": 66,
+       "length": 4,
+       "value": "3",
+       "note": "Ties a response back to its request on the connection.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.alloc-hint",
+       "label": "Alloc hint",
+       "offset": 70,
+       "length": 4,
+       "value": "980",
+       "note": "Hint for the total size of the results, across all fragments.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.stub",
+       "label": "Stub data (sealed)",
+       "offset": 78,
+       "length": 992,
+       "value": "992 bytes",
+       "note": "The actual directory changes (DsGetNCChanges). Replication runs with RPC packet privacy, so the payload is encrypted on the wire and shown here as ··.",
+       "depth": 1,
+       "opaque": true
+      },
+      {
+       "path": "dcerpc.auth",
+       "label": "Auth trailer",
+       "offset": 1070,
+       "length": 84,
+       "value": "Kerberos, privacy",
+       "note": "Who the caller is and how strongly the call is protected.",
+       "depth": 1
+      },
+      {
+       "path": "dcerpc.auth.type",
+       "label": "Auth type",
+       "offset": 1070,
+       "length": 1,
+       "value": "16 (Kerberos)",
+       "note": "The authentication service. SPNEGO negotiates Kerberos between the two DCs.",
+       "depth": 2
+      },
+      {
+       "path": "dcerpc.auth.level",
+       "label": "Auth level",
+       "offset": 1071,
+       "length": 1,
+       "value": "6 (privacy)",
+       "note": "Packet privacy: every argument and result is encrypted, not just signed.",
+       "depth": 2
+      },
+      {
+       "path": "dcerpc.auth.value",
+       "label": "Auth verifier",
+       "offset": 1078,
+       "length": 76,
+       "value": "76 bytes",
+       "note": "Per-PDU signature or seal produced from the Kerberos session key; shown as ··.",
+       "depth": 2,
+       "opaque": true
+      }
+     ],
+     "layers": [
+      {
+       "name": "Ethernet",
+       "length": 14
+      },
+      {
+       "name": "IPv4",
+       "length": 20
+      },
+      {
+       "name": "TCP",
+       "length": 20
+      },
+      {
+       "name": "DRSUAPI",
+       "length": 1100
+      }
+     ],
+     "transport": "TCP",
+     "source": {
+      "pcap": "dc02.pcapng",
+      "frame": 611
+     }
+    }
+   ]
+  }
+ ],
+ "outro": {
+  "title": "DC02 is caught up",
+  "desc": "Authenticate, locate, bind, pull.",
+  "text": "Every DC runs this against its partners on a schedule and whenever it is nudged, so a change made on one DC reaches them all. The protocol is in the open; the directory it carries is sealed with a key that only the two domain controllers share."
+ },
+ "osBuild": "DC01 Microsoft Windows Server 2025 Standard Evaluation build 26100.32230; DC02 Microsoft Windows Server 2025 Standard Evaluation build 26100.32230",
+ "capture": {
+  "pcap": "replication/dc02.pcapng",
+  "capturedUtc": "2026-12-16T08:06:21.6674573Z",
+  "trigger": "DC01: create/update user rowan; DC02: repadmin /replicate DC02 DC01 DC=corp,DC=lab /force",
+  "dcEvents": [
+   {
+    "id": 4932
+   },
+   {
+    "id": 4932
+   },
+   {
+    "id": 4932
+   },
+   {
+    "id": 4932
+   },
+   {
+    "id": 4932
+   },
+   {
+    "id": 4932
+   },
+   {
+    "id": 4932
+   },
+   {
+    "id": 4932
+   },
+   {
+    "id": 4932
+   },
+   {
+    "id": 4933
+   },
+   {
+    "id": 4933
+   },
+   {
+    "id": 4933
+   },
+   {
+    "id": 4933
+   },
+   {
+    "id": 4933
+   },
+   {
+    "id": 4933
+   },
+   {
+    "id": 4933
+   },
+   {
+    "id": 4933
+   },
+   {
+    "id": 4933
+   }
+  ],
+  "sanitised": [
+   "the DsGetNCChanges stub (zeroed, shown as ··): replication runs with RPC packet privacy, so the directory data is encrypted on the wire",
+   "per-PDU RPC auth verifiers (zeroed)"
+  ]
+ }
+}

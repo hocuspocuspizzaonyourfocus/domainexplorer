@@ -31,7 +31,9 @@ export const LESSONS = [
       { title: 'Prove the password', desc: 'WS01 retries with the current time locked with alice\'s key.',
         detail: 'WS01 turns alice\'s password and the salt into an AES key and encrypts a timestamp with it (etype {{e0:kerberos.padata.PA-ENC-TIMESTAMP.value.etype}}). Only someone who knows the password can make a timestamp the KDC can decrypt, and an old timestamp is useless to an eavesdropper because the KDC only accepts times within 5 minutes.',
         facts: [['Pre-auth', '{{e0:kerberos.padata}}'], ['Locked with', "alice's key"]],
-        events: [{ color: 'amber', label: 'AS-REQ + timestamp', lines: ['here is proof: a timestamp', "locked with alice's key"] }, { color: 'red', label: 'KRB-ERROR', lines: ['reply too big for UDP', 'retry over TCP'] }, { color: 'amber', label: 'AS-REQ (TCP)', lines: ['same request', 'over TCP this time'] }] },
+        // This Windows build uses TCP 88 from the first message, so there is no UDP RESPONSE_TOO_BIG
+        // fallback here; the selector picks the single retry AS-REQ, so only this event is needed.
+        events: [{ color: 'amber', label: 'AS-REQ + timestamp', lines: ['here is proof: a timestamp', "locked with alice's key"] }] },
       { title: 'The TGT arrives', desc: 'DC01 returns a TGT for {{e0:kerberos.cname}}.',
         detail: 'The AS-REP has two locked parts. The ticket ({{e0:kerberos.ticket.sname}}) is locked with the krbtgt key, which never leaves DC01, so WS01 carries it without being able to read it. The enc-part is locked with alice\'s key and holds session key 1, which WS01 will use for every later request.',
         facts: [['Ticket for', '{{e0:kerberos.ticket.sname}}'], ['Ticket etype', '{{e0:kerberos.ticket.enc-part.etype}}'], ['enc-part etype', '{{e0:kerberos.enc-part.etype}}'], ['DC01 log', '{{event:4768}}']],
@@ -115,5 +117,64 @@ export const LESSONS = [
       return [opening.slice(0, 4), [ssReq], [ssResp], [tcReq, tcResp]];
     },
     outro: { title: 'alice is in', desc: 'Three secrets, five messages, one file share.', text: 'alice\'s password was used once, to make the key that locked a timestamp. The krbtgt key locked the TGT, FS01\'s key locked the service ticket, and the two session keys carried trust from one step to the next.' },
+  },
+
+  {
+    id: 'dc-replication', name: 'AD Replication', title: 'How two DCs stay in sync',
+    source: {
+      name: 'replication', pcap: 'dc02.pcapng',
+      nodes: [
+        { id: 'dc01', kind: 'dc', label: 'DC01', ip: '192.168.50.10' },
+        { id: 'dc02', kind: 'dc', label: 'DC02', ip: '192.168.50.11' },
+      ],
+      nodeByIp: { '192.168.50.10': 'dc01', '192.168.50.11': 'dc02' },
+      osBuild: (m) => `DC01 ${m.dc01}; DC02 ${m.dc02}`,
+      sanitised: ['the DsGetNCChanges stub (zeroed, shown as ··): replication runs with RPC packet privacy, so the directory data is encrypted on the wire', 'per-PDU RPC auth verifiers (zeroed)'],
+    },
+    legend: [['amber', 'Requests from DC02'], ['violet', 'Replies from DC01'], ['teal', 'Endpoint mapper']],
+    overview: {
+      full: 'Directory Replication Service Remote Protocol (MS-DRSR / DRSUAPI) over DCE/RPC',
+      description: 'A domain usually has more than one domain controller, so none is a single point of failure. Each holds a full, writable copy of the directory, and when something changes on one, the others pull it. Here DC01 gained a new user; DC02 authenticates to the domain as a machine, asks the endpoint mapper which port replication lives on, binds the DRSUAPI interface, and calls DsGetNCChanges to pull what it is missing. The directory data itself is sealed on the wire.',
+      facts: [['Protocol', 'DRSUAPI (MS-DRSR) over DCE/RPC'], ['Transport', 'TCP 135 (endpoint mapper), then a dynamic RPC port'], ['Auth', 'Kerberos; RPC packet privacy (sealed)'], ['Key calls', 'DsBind, DsGetNCChanges'], ['Interface', 'E3514235-4B06-11D1-AB04-00C04FC2DCD2'], ['DC event', '4932/4933: replica sync began/ended']],
+    },
+    steps: [
+      { title: 'Authenticate as a machine', desc: 'DC02 gets a Kerberos TGT as {{e1:kerberos.cname}}.',
+        detail: 'Replication is not anonymous. A domain controller has a computer account, and it signs in just like a user: DC02 asks the KDC for a ticket-granting ticket as {{e0:kerberos.req-body.cname}}. That account\'s membership (Domain Controllers, and so Enterprise Domain Controllers) is what later lets it replicate. DC01 returns a TGT locked with the krbtgt key ({{e1:kerberos.ticket.enc-part.etype}}); every ticket DC02 uses to reach DC01\'s services comes from it.',
+        facts: [['Machine', '{{e1:kerberos.cname}}'], ['TGT for', '{{e1:kerberos.ticket.sname}}'], ['Ticket etype', '{{e1:kerberos.ticket.enc-part.etype}}']],
+        events: [{ color: 'amber', label: 'AS-REQ', lines: ['DC02 signs in', 'as a machine'] }, { color: 'violet', label: 'AS-REP', lines: ['a TGT for dc02$', 'locked with krbtgt'] }] },
+      { title: 'Find the replication port', desc: 'DC02 asks DC01\'s endpoint mapper, and is told port {{e1:dcerpc.ept.port}}.',
+        detail: 'DRSUAPI does not sit on a fixed port. DC02 connects to the endpoint mapper on TCP 135 and calls {{e0:dcerpc.opnum}}, naming the interface it wants. DC01 replies with the dynamic port the DRSUAPI interface is actually listening on right now: {{e1:dcerpc.ept.port}}. The next connection goes straight there.',
+        facts: [['Endpoint mapper', 'TCP 135'], ['Call', '{{e0:dcerpc.opnum}}'], ['Mapped port', '{{e1:dcerpc.ept.port}}']],
+        events: [{ color: 'teal', label: 'ept_map', lines: ['where is the', 'DRSUAPI interface?'] }, { color: 'teal', label: 'ept_map resp', lines: ['it is on', 'port {{e1:dcerpc.ept.port}}'] }] },
+      { title: 'Bind the interface, sealed', desc: 'DC02 binds {{e0:dcerpc.ctx0.interface}} at auth level {{e0:dcerpc.auth.level}}.',
+        detail: 'On that port DC02 binds the DRSUAPI interface and, inside the bind, presents a Kerberos token (auth type {{e0:dcerpc.auth.type}}). It asks for the strongest protection, auth level {{e0:dcerpc.auth.level}}, which encrypts every argument and result rather than only signing it. The first call on the interface is {{e1:dcerpc.opnum}}, which opens a replication session and agrees on capabilities.',
+        facts: [['Interface', '{{e0:dcerpc.ctx0.interface}}'], ['Auth type', '{{e0:dcerpc.auth.type}}'], ['Auth level', '{{e0:dcerpc.auth.level}}'], ['First call', '{{e1:dcerpc.opnum}}']],
+        events: [{ color: 'amber', label: 'DCERPC Bind', lines: ['bind DRSUAPI', 'seal everything'] }, { color: 'amber', label: 'DsBind', lines: ['open the', 'replication session'] }] },
+      { title: 'Pull the changes', desc: 'DC02 calls {{e0:dcerpc.opnum}}; the directory data comes back sealed.',
+        detail: 'Moments later, on its own sealed DRSUAPI connection, DC02 calls {{e0:dcerpc.opnum}} with a watermark (an up-to-dateness vector) describing what it already has. DC01 returns everything DC02 is missing — the new user and its attributes. Because that connection also runs with RPC packet privacy, the payload is encrypted on the wire: the response stub is {{e1:dcerpc.stub}} we cannot read, shown as ··. The framing is public; the directory it carries is not. On DC02\'s log (the puller records inbound replication) this is {{event:4932}}.',
+        facts: [['Call', '{{e0:dcerpc.opnum}}'], ['Reply payload', '{{e1:dcerpc.stub}}, sealed'], ['DC event', '{{event:4932}}']],
+        events: [{ color: 'amber', label: 'DsGetNCChanges', lines: ['give me what', 'I am missing'] }, { color: 'violet', label: 'response (sealed)', lines: ['here are the changes', 'encrypted'] }] },
+    ],
+    select(ms) {
+      const krb2 = (m) => m.kerberos;
+      const dc = (m) => m.dcerpc;
+      const fromDc02 = (m) => m.src === '192.168.50.11';
+      const fromDc01 = (m) => m.src === '192.168.50.10';
+      const isDc02 = (m) => krb2(m)?.cname?.toLowerCase().startsWith('dc02');
+      // Step 1: DC02's machine sign-in (the AS-REQ that carries a pre-auth timestamp, then its AS-REP).
+      const asReq = ms.find((m) => krb2(m)?.msgType === 10 && isDc02(m) && (krb2(m)?.padata ?? []).includes(2));
+      const asRep = ms.find((m) => m.frame > (asReq?.frame ?? -1) && krb2(m)?.msgType === 11 && isDc02(m));
+      // Step 3: the DRSUAPI bind DC02 opens to DC01, and the DsBind on that same connection.
+      const drsBind = ms.find((m) => m.proto === 'DRSUAPI' && dc(m)?.ptype === 11 && fromDc02(m));
+      const dsBind = ms.find((m) => m.frame > (drsBind?.frame ?? -1) && dc(m)?.op === 'IDL_DRSBind' && dc(m)?.ptype === 0 && m.conn === drsBind?.conn);
+      // Step 2: the endpoint-mapper lookup that returned that interface's port, just before the bind.
+      const eptResp = [...ms].reverse().find((m) => m.proto === 'EPM' && fromDc01(m) && dc(m)?.mappedPort && m.frame < (drsBind?.frame ?? Infinity));
+      const eptReq = [...ms].reverse().find((m) => m.proto === 'EPM' && fromDc02(m) && dc(m)?.op === 'ept_map' && m.conn === eptResp?.conn && m.frame < (eptResp?.frame ?? Infinity));
+      // Step 4: DC02 pulls the naming context; the response stub is sealed.
+      const getReq = ms.find((m) => dc(m)?.op === 'IDL_DRSGetNCChanges' && dc(m)?.ptype === 0 && fromDc02(m));
+      const getResp = ms.find((m) => m.frame > (getReq?.frame ?? -1) && dc(m)?.ptype === 2 && dc(m)?.sealed && m.conn === getReq?.conn);
+      return [[asReq, asRep], [eptReq, eptResp], [drsBind, dsBind], [getReq, getResp]];
+    },
+    outro: { title: 'DC02 is caught up', desc: 'Authenticate, locate, bind, pull.', text: 'Every DC runs this against its partners on a schedule and whenever it is nudged, so a change made on one DC reaches them all. The protocol is in the open; the directory it carries is sealed with a key that only the two domain controllers share.' },
   },
 ];

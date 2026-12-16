@@ -93,7 +93,7 @@ function smb1(rec, F, info) {
   return { fields: F, info };
 }
 
-function spnego(buf, start, end, F, c, path) {
+export function spnego(buf, start, end, F, c, path) {
   F.push(field(path, 'Security blob', start, end - start, 'SPNEGO / GSS-API', 'Authentication token carried inside SMB. SPNEGO lets the two sides pick Kerberos or NTLM.', 1));
   try {
     const top = tlv(buf, start, end);

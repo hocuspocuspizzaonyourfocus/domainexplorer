@@ -10,6 +10,7 @@
   const LAYOUT: Record<string, { at: [number, number]; label: [number, number]; anchor: 'start' | 'end' | 'middle'; port: [number, number] }> = {
     ws01: { at: [200, 400], label: [95, 470], anchor: 'start', port: [0, -30] },
     dc01: { at: [610, 215], label: [545, 92], anchor: 'end', port: [0, -24] },
+    dc02: { at: [240, 215], label: [150, 92], anchor: 'start', port: [0, -24] },
     fs01: { at: [755, 410], label: [815, 470], anchor: 'start', port: [0, -24] },
     sw: { at: [450, 330], label: [450, 395], anchor: 'middle', port: [0, -10] },
   };

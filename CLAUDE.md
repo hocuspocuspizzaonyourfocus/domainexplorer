@@ -25,9 +25,11 @@ An original protocol-teaching web app with a **Windows Domain** category (Kerber
 npm run dev                           # app dev server
 npm run build                         # svelte-check + vite build
 npm test                              # vitest golden tests
-npm run lessons                       # pcap2lesson: captures/signin -> src/lessons/windows-domain/*.json
+npm run lessons                       # pcap2lesson: each lesson built from its own capture (default captures/signin) -> src/lessons/windows-domain/*.json
 & .\lab\Capture-Signin.ps1 -Name signin   # re-capture alice's sign-in (pktmon on WS01 + DC01)
-node tools/pcap2lesson/dump.mjs captures/signin/ws01.pcapng [--fields <frame>]   # inspect a capture
+& .\lab\Add-ReplicaDC.ps1             # add/repair DC02 as a replica DC (idempotent; run in background)
+& .\lab\Capture-Replication.ps1       # re-capture DC01<->DC02 replication (cold-rebinds DC02; pktmon on both)
+node tools/pcap2lesson/dump.mjs captures/replication/dc02.pcapng [--fields <frame>]   # inspect a capture
 ```
 
 PATH in a fresh shell: `$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')`

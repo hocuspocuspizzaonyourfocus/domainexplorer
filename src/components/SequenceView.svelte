@@ -6,7 +6,7 @@
     lesson: Lesson; events: (Packet & { step: number })[]; selected: number | null; onselect: (i: number) => void;
   } = $props();
 
-  const order = ['ws01', 'dc01', 'fs01'];
+  const order = ['ws01', 'dc01', 'dc02', 'fs01'];
   const cols = $derived(order.filter((id) => lesson.nodes.some((n) => n.id === id)));
   const W = 900, top = 112, row = 40, gap = 30, left = 230, right = 70, drop = 16;
   const x = (id: string) => left + cols.indexOf(id) * ((W - left - right) / Math.max(1, cols.length - 1));

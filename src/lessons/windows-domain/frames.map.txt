@@ -11,3 +11,8 @@ kerb-ap-smb
   Present the ticket (AP-REQ): frames 172
   FS01 proves itself (AP-REP): frames 175
   Signed from here on: frames 176, 177
+dc-replication
+  Authenticate as a machine: frames 12, 13
+  Find the replication port: frames 217, 218
+  Bind the interface, sealed: frames 222, 232
+  Pull the changes: frames 609, 611

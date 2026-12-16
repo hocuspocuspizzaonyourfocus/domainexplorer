@@ -1,20 +1,23 @@
-# Handoff: domain-explorer (state as of 2026-12-14, ~21:25 AEST)
+# Handoff: domain-explorer (state as of 2026-12-16)
 
 Read this first in a new context. It contains no passwords and must never contain any.
 Only one session should write to this project at a time.
 
 ## Goal: met
 
-> The web app is stood up, and the Windows domain user sign-in steps are in the app, backed by the real lab.
+> The web app is stood up, with the Windows domain sign-in steps and now a DC-to-DC replication lesson, all backed by the real lab.
 
 - The app (Vite 8 + Svelte 5 + TypeScript 6) builds and runs: `npm run dev` on http://localhost:5173.
-- It has three lessons, plan lessons 2–4:
+- It has four lessons:
   - **Kerberos AS:** 4 steps, 4 packets.
   - **Kerberos TGS:** 2 steps, 2 packets.
   - **Kerberos AP in SMB:** 4 steps, 8 packets.
-- Every packet comes from one real capture: alice opening `\\fs01.corp.lab\share` from WS01, captured 2026-12-14 10:09:44 UTC.
+  - **AD Replication:** 4 steps, 8 packets (new 2026-12-16). How DC02 pulls changes from DC01: machine TGT, endpoint-mapper port lookup, DCERPC bind to DRSUAPI (packet privacy), DsBind, DsGetNCChanges. The DsGetNCChanges payload is genuinely sealed on the wire (RPC packet privacy), so it is masked as `··`, like a Kerberos enc-part.
+- Each lesson draws from its own real capture (a lesson may declare `source` in `lessons.config.mjs`; default is the sign-in capture):
+  - The Kerberos lessons: alice opening `\\fs01.corp.lab\share` from WS01 (`captures/signin/ws01.pcapng`).
+  - AD Replication: DC02 cold-rebinding to DC01 after a new user was created (`captures/replication/dc02.pcapng`).
   - Each packet records its provenance in `source: { pcap, frame, frames? }`.
-- **Tests:** `npm test` runs 61 golden tests, all passing.
+- **Tests:** `npm test` runs 96 golden tests, all passing.
 - **Build:** `npm run build` passes svelte-check with 0 errors.
 
 ## Resuming in a new context (checklist)
@@ -24,14 +27,14 @@ Only one session should write to this project at a time.
    `$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')`
 3. **Check the lab** (no elevation needed):
    ```powershell
-   Get-VM | Select-Object Name, State          # if any are Off after a host restart: Start-VM DC01; then FS01, WS01
+   Get-VM | Select-Object Name, State          # if any are Off after a host restart: Start-VM DC01; then DC02, FS01, WS01
    $g = Import-Clixml "$HOME\lab-guest.cred"; $da = New-Object pscredential ('CORP\Administrator', $g.Password)
-   'DC01','FS01','WS01' | ForEach-Object { Invoke-Command -VMName $_ -Credential $da { "$env:COMPUTERNAME $((Get-CimInstance Win32_ComputerSystem).Domain)" } }
+   'DC01','DC02','FS01','WS01' | ForEach-Object { Invoke-Command -VMName $_ -Credential $da { "$env:COMPUTERNAME $((Get-CimInstance Win32_ComputerSystem).Domain)" } }
    ```
    Each should answer `corp.lab`.
    - If the lab is broken, revert to the checkpoint: `Get-VM | ForEach-Object { Restore-VMSnapshot -VMName $_.Name -Name domain-ready -Confirm:$false }`.
    - Or re-run `lab\Build-Lab.ps1 -Phase Domain`. It is idempotent.
-4. **Check the app:** `npm test` (expect 61 passed) and `npm run build` (expect 0 errors).
+4. **Check the app:** `npm test` (expect 96 passed) and `npm run build` (expect 0 errors).
 5. **Preview the app:** start it with the Claude browser pane, `preview_start` name `domain-explorer`.
    - That config is in `C:\Users\user\Desktop\.claude\launch.json`, because the preview tool reads it from the session's original folder.
    - It runs `npm --prefix ...\domain-explorer run dev` on port 5173.
@@ -40,10 +43,10 @@ Only one session should write to this project at a time.
    - the admin steps: remove NAT, install Wireshark
    - lesson 1 (DC locator), or lesson 5 (PAC with keytab)
 
-**Last verified** 2026-12-14 21:26:
-- all three VMs running and answering `corp.lab` with checkpoint `domain-ready`
-- 4 credential files and 4 capture files present
-- 61/61 tests and the build passing
+**Last verified** 2026-12-16 19:14:
+- all four VMs running; DC01↔DC02 replication healthy (0 failures both ways)
+- both captures present (`captures/signin`, `captures/replication`)
+- 96/96 tests and the build passing; AD Replication lesson renders (two-DC topology, sealed `··` payload)
 
 ## Key documents
 
@@ -58,6 +61,7 @@ Only one session should write to this project at a time.
 | VM | OS | IP | Role |
 | --- | --- | --- | --- |
 | DC01 | Server 2025 Std eval 26100.32230 | 192.168.50.10 | DC, DNS, KDC for forest **corp.lab** (NetBIOS CORP). DNS forwarders 192.168.10.98 and 8.8.8.8 |
+| DC02 | Server 2025 Std eval 26100.32230 | 192.168.50.11 | Replica DC (added 2026-12-16), DNS. Checkpoint `replica-ready`. Replicates with DC01, 0 failures both ways. User `rowan` exists from the replication capture trigger |
 | FS01 | Server 2025 Std eval | 192.168.50.20 | Member. Share `\\fs01.corp.lab\share` (`C:\Share`, Domain Users read) containing `readme.txt` |
 | WS01 | Windows 11 Pro 26300.9457, vTPM | 192.168.50.50 | Member, where lessons are triggered |
 
@@ -70,7 +74,7 @@ Only one session should write to this project at a time.
   - `lab-alice.cred`: `CORP\alice` (generated, never expires).
   - `hvsandbox.cred`: unused.
 - **Access:** Claude's non-elevated process runs Hyper-V and PowerShell Direct directly; the user account is in Hyper-V Administrators. `hvsandbox` doesn't work (WinRM host fails to start) and isn't needed.
-- **Checkpoints:** `domain-ready` on all three VMs. There is no `baseline` yet; the plan takes that after patching.
+- **Checkpoints:** `domain-ready` on DC01/FS01/WS01; `replica-ready` on DC02 (taken right after promotion, before any capture). There is no `baseline` yet; the plan takes that after patching.
 
 ### Lab scripts (`lab\`)
 
@@ -84,6 +88,11 @@ Only one session should write to this project at a time.
   - Ensures the FS01 share exists, clears WS01's tickets and DNS cache, and runs pktmon on WS01 and DC01.
   - Trigger: `New-PSDrive` as alice.
   - Copies `ws01.pcapng`, `dc01.pcapng`, `dc01-events.xml` (4768/4769/4771 for alice) and `capture.json` to `captures\<name>\` (gitignored).
+- **`Add-ReplicaDC.ps1 -Phase All|Install|Promote`:** idempotent, fully unattended. Creates DC02, installs Windows, then `Install-ADDSDomainController` to promote it as a replica in corp.lab, restarts from the host, verifies `repadmin /showrepl`, and takes the `replica-ready` checkpoint. Reuses `Lab.psm1` and the same creds as Build-Lab.
+- **`Capture-Replication.ps1 [-Name replication]`:** captures DC01↔DC02 replication, hands-off.
+  - Starts pktmon on DC01 and DC02, creates/updates user `rowan` on DC01, then **cold-starts** DC02's replication: `klist -li 0x3e7 purge` + stop/start NTDS (in one scriptblock, error-tolerant, waits for Netlogon), then `repadmin /replicate DC02 DC01 ... /force`. The cold start is needed because DCs hold a persistent replication connection with a cached RPC binding — a warm re-sync skips the handshake (bind/EPM/Kerberos).
+  - Copies `dc02.pcapng` (primary), `dc01.pcapng`, `dc02-events.xml` (4932/4933), `showrepl.txt`, `capture.json` to `captures\replication\`.
+  - **Caution:** the NTDS stop/start briefly takes DNS/Netlogon down on DC02; the script tolerates it, but if a run aborts mid-way, reboot DC02 to recover (a plain reboot brings services up in the right order). `replica-ready` predates the capture, so reverting to it is clean.
 
 ## Pipeline (`tools/pcap2lesson/`, plain Node, no tshark)
 
@@ -94,7 +103,8 @@ Only one session should write to this project at a time.
 - **Protocols:**
   - `der.mjs`: DER reader.
   - `kerberos.mjs`: AS, TGS, AP and KRB-ERROR; padata, ETYPE-INFO2 and `lockedWith` per encrypted part.
-  - `smb2.mjs`: SMB1 hello, SMB2 header, NEGOTIATE, SESSION_SETUP, then SPNEGO and the GSS Kerberos AP-REQ/AP-REP, plus TREE_CONNECT.
+  - `smb2.mjs`: SMB1 hello, SMB2 header, NEGOTIATE, SESSION_SETUP, then SPNEGO and the GSS Kerberos AP-REQ/AP-REP, plus TREE_CONNECT. `spnego` is exported and reused by `dcerpc.mjs`.
+  - `dcerpc.mjs` (new 2026-12-16): DCE/RPC connection-oriented PDUs (bind/alter-context/request/response), recognises the DRSUAPI and endpoint-mapper (ept) interface UUIDs and DRS/ept opnums, reads the auth trailer (type + level) and the ept_map tower's dynamic port, and masks the sealed stub under packet privacy. `analyze.mjs` reassembles any non-88/445 TCP stream that sniffs as DCERPC and decodes it in frame order, carrying each connection's bound interface as a hint (so a Request PDU's opnum resolves). proto is `DRSUAPI`, `EPM` or `DCERPC`.
 - **Analysis:** `analyze.mjs` turns a capture into messages with field maps. `dump.mjs <pcap> [--fields <frame>]` lists them.
 - **Lessons:**
   - `lessons.config.mjs` holds the step selectors and hand-written text.
@@ -135,8 +145,10 @@ Only one session should write to this project at a time.
 
 ## Known issues and follow-ups
 
-1. **Commits:** the first is `9a8d02c` on `main`, made 2026-12-14. There is no remote. Ask before committing, and use the Co-Authored-By trailer.
-   - Git has no saved author identity; commits so far used one-off `-c user.name=... -c user.email=...` settings.
+1. **Commits and remote:** `origin` is `git@github.com:hocuspocuspizzaonyourfocus/domainexplorer.git`, with `main` tracking it. It was first pushed 2026-12-14 at `5f83cc4`, which merged GitHub's README and MIT LICENSE. Ask before committing or pushing, and use the Co-Authored-By trailer.
+   - **SSH:** key `~/.ssh/id_ed25519_github` (no passphrase), mapped to github.com in `~/.ssh/config`.
+   - **Author identity:** git has no saved one. Commit with `-c user.name=hocuspocuspizzaonyourfocus -c user.email=hocuspocuspizzaonyourfocus@users.noreply.github.com`. Never use the user's personal email: the local history was rewritten to the noreply address before the first push, so earlier commit IDs changed.
+   - **Next:** deploy by importing the repo into Vercel (Vite preset: `npm run build`, output `dist`).
    - Edit text files with UTF-8-safe tools. Windows PowerShell 5.1's `Get-Content`/`Set-Content` garble non-ASCII characters such as `··` and `→`.
 2. **NAT is still on:** removing it needs an admin. After patching, take the `baseline` checkpoint.
 3. **Wireshark/tshark isn't installed**, so tshark can't yet referee the decoder; the installer is in `C:\HyperV\domain-explorer\ISOs`. Once it's installed, add a test that compares the field maps with `tshark -T json -x`.
