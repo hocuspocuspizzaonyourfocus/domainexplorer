@@ -16,3 +16,11 @@ dc-replication
   Find the replication port: frames 217, 218
   Bind the interface, sealed: frames 222, 232
   Pull the changes: frames 609, 611
+asrep-roast
+  Pre-auth normally blocks this: frames 4, 5
+  A target with pre-auth off: frames 82
+  A hash falls out, cracked offline: frames 83
+kerberoast
+  Any domain user will do: frames 13
+  Ask the KDC for the service ticket: frames 30
+  A crackable ticket, cracked offline: frames 32

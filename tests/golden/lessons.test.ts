@@ -17,8 +17,8 @@ const appOffset = (p: Packet) => p.layers.slice(0, -1).reduce((n, l) => n + l.le
 const bytesOf = (p: Packet) => Buffer.from(p.bytes, 'hex');
 
 describe('lesson files', () => {
-  it('include the AS, TGS, AP and replication lessons', () => {
-    expect(lessons.map((l) => l.id).sort()).toEqual(['dc-replication', 'kerb-ap-smb', 'kerb-as', 'kerb-tgs']);
+  it('include the AS, TGS, AP, replication and red-team lessons', () => {
+    expect(lessons.map((l) => l.id).sort()).toEqual(['asrep-roast', 'dc-replication', 'kerb-ap-smb', 'kerb-as', 'kerb-tgs', 'kerberoast']);
   });
   it('every packet names its source frame', () => {
     for (const { p } of packets) expect(p.source.frame).toBeGreaterThan(0);

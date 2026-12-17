@@ -67,7 +67,9 @@ function loadCapture(src) {
   };
   // Stored on the lesson for the record, in the schema's (optional) shape.
   const storedEvents = dcEvents.map((e) => ({ id: e.id, user: e.data.TargetUserName || undefined, service: e.data.ServiceName || undefined, etype: e.data.TicketEncryptionType || undefined, status: e.data.Status || undefined, preAuthType: e.data.PreAuthType || undefined }));
-  const out = { ok, meta, evText, storedEvents };
+  // Offline-crack result, if the capture dir has one (written by crack.mjs). Non-secret facts only.
+  const crack = existsSync(join(capDir, 'crack.json')) ? JSON.parse(readFileSync(join(capDir, 'crack.json'), 'utf8')) : null;
+  const out = { ok, meta, evText, storedEvents, crack };
   caches.set(key, out);
   return out;
 }
@@ -86,7 +88,10 @@ for (const spec of LESSONS) {
     const s = spec.steps[si];
     if (!msgs.length) throw new Error(`${spec.id} step ${si + 1} (${s.title}): no matching message in the capture`);
     const events = msgs.map((m, ei) => toPacket(m, s.events?.[ei] ?? s.events?.at(-1) ?? {}, nodeName, src.pcap));
-    const fill = (text) => text.replace(/\{\{event:(\d+)\}\}/g, (_, id) => cap.evText(+id)).replace(/\{\{e(\d+):([^}]+)\}\}/g, (_, n, path) => {
+    const fill = (text) => text.replace(/\{\{event:(\d+)\}\}/g, (_, id) => cap.evText(+id)).replace(/\{\{crack:(\w+)\}\}/g, (_, k) => {
+      if (!cap.crack || cap.crack[k] === undefined) throw new Error(`${spec.id} step ${si + 1}: quoted {{crack:${k}}} but captures/${src.name}/crack.json has no "${k}" (run tools/pcap2lesson/crack.mjs)`);
+      return String(cap.crack[k]);
+    }).replace(/\{\{e(\d+):([^}]+)\}\}/g, (_, n, path) => {
       const f = events[+n]?.fields.find((x) => x.path === path);
       if (!f) throw new Error(`${spec.id} step ${si + 1}: quoted field e${n}:${path} not found`);
       return f.value;
@@ -95,7 +100,7 @@ for (const spec of LESSONS) {
   });
 
   const lesson = {
-    id: spec.id, category: 'windows-domain', name: spec.name, title: spec.title, layer: 7,
+    id: spec.id, category: 'windows-domain', ...(spec.flavor ? { flavor: spec.flavor } : {}), name: spec.name, title: spec.title, layer: 7,
     nodes: src.nodes,
     legend: spec.legend, overview: spec.overview, steps, outro: spec.outro,
     osBuild: src.osBuild(cap.meta),

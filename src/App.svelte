@@ -169,7 +169,11 @@
       <div class="body">
         <div class="name-row">
           <h3 class="pname">{lesson.name}</h3>
-          <span class="active"><span class="dot" style="--c: var(--ok)"></span>ACTIVE</span>
+          {#if lesson.flavor === 'red-team'}
+            <span class="redteam" title="Offensive / red-team lesson"><span class="dot" style="--c: var(--c-red)"></span>RED TEAM</span>
+          {:else}
+            <span class="active"><span class="dot" style="--c: var(--ok)"></span>ACTIVE</span>
+          {/if}
         </div>
         <div class="full">{lesson.overview.full}</div>
         <p class="desc">{lesson.overview.description}</p>
@@ -282,6 +286,8 @@
   .pname { font: 800 22px/1.1 var(--mono); letter-spacing: .03em; color: var(--ink-strong); }
   .active { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 9px 0 8px; border-radius: 2px; background: var(--ok-bg); color: var(--ok); font: 600 11px/1 var(--mono); letter-spacing: .06em; }
   .active .dot { width: 7px; height: 7px; }
+  .redteam { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 9px 0 8px; border-radius: 2px; background: color-mix(in srgb, var(--c-red) 16%, transparent); color: var(--c-red); font: 800 11px/1 var(--mono); letter-spacing: .08em; }
+  .redteam .dot { width: 7px; height: 7px; }
   .full { margin-top: 6px; color: var(--ink-2); font-weight: 500; }
   .desc { margin-top: 10px; line-height: 1.7; color: var(--ink); }
   .step { margin-top: 12px; padding: 10px 10px 10px 12px; border: .8px solid var(--line-mid); border-left: 3px solid var(--accent); background: var(--panel-2); }

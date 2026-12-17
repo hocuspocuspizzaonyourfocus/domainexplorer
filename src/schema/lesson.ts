@@ -40,6 +40,7 @@ export type Step = z.infer<typeof Step>;
 export const Lesson = z.object({
   id: z.string(),
   category: z.enum(['core', 'application', 'security', 'windows-domain']),
+  flavor: z.enum(['red-team']).optional(),   // marks an offensive lesson: red-team theme and badges
   name: z.string(), title: z.string(),
   layer: z.number().int().min(1).max(7),
   nodes: z.array(z.object({ id: z.string(), kind: NodeKind, label: z.string(), ip: z.string().optional() })),

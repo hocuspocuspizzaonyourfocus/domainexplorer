@@ -1,0 +1,1663 @@
+{
+ "id": "asrep-roast",
+ "category": "windows-domain",
+ "flavor": "red-team",
+ "name": "AS-REP Roasting",
+ "title": "A ticket you can crack",
+ "layer": 7,
+ "nodes": [
+  {
+   "id": "ws01",
+   "kind": "workstation",
+   "label": "WS01",
+   "ip": "192.168.50.50"
+  },
+  {
+   "id": "dc01",
+   "kind": "dc",
+   "label": "DC01 (KDC)",
+   "ip": "192.168.50.10"
+  }
+ ],
+ "legend": [
+  [
+   "red",
+   "Attacker requests from WS01"
+  ],
+  [
+   "violet",
+   "KDC replies"
+  ],
+  [
+   "amber",
+   "A normal pre-auth challenge"
+  ]
+ ],
+ "overview": {
+  "full": "AS-REP Roasting: abusing Kerberos pre-authentication (RFC 4120 §3.1)",
+  "description": "Kerberos normally makes a client prove its password (pre-authentication) before the KDC will answer an AS-REQ. An account flagged \"Do not require Kerberos pre-authentication\" skips that check, so anyone who knows the account name can ask for its AS-REP and crack the enc-part offline. This target is RC4-enabled, which makes the crack fast.",
+  "facts": [
+   [
+    "Attack",
+    "AS-REP Roasting (hashcat 18200)"
+   ],
+   [
+    "Needs",
+    "only the account name; no credential"
+   ],
+   [
+    "Target",
+    "accounts with pre-auth disabled"
+   ],
+   [
+    "Weakness",
+    "RC4 (etype 23) key from the password"
+   ],
+   [
+    "Port",
+    "TCP 88 (Kerberos)"
+   ],
+   [
+    "DC event",
+    "4768 with pre-auth type 0"
+   ]
+  ]
+ },
+ "steps": [
+  {
+   "title": "Pre-auth normally blocks this",
+   "desc": "A normal account must prove its password before the KDC answers.",
+   "detail": "When Administrator asks for a TGT with no proof, DC01 refuses: 25 (KDC_ERR_PREAUTH_REQUIRED). That pre-authentication (an encrypted timestamp only the password holder can make) is exactly what stops anyone from harvesting a crackable reply, unless an account is told not to require it.",
+   "facts": [
+    [
+     "Account",
+     "Administrator"
+    ],
+    [
+     "KDC says",
+     "25 (KDC_ERR_PREAUTH_REQUIRED)"
+    ],
+    [
+     "Why",
+     "pre-auth proves the password up front"
+    ]
+   ],
+   "events": [
+    {
+     "from": "ws01",
+     "to": "dc01",
+     "color": "amber",
+     "label": "AS-REQ",
+     "lines": [
+      "a normal account",
+      "no proof yet"
+     ],
+     "time": 0.001288,
+     "src": "192.168.50.50",
+     "dst": "192.168.50.10",
+     "proto": "KRB5",
+     "info": "AS-REQ, cname Administrator, sname krbtgt/CORP",
+     "len": 268,
+     "bytes": "00155d006c0100155d006c030800450000fe7f85400080060000c0a83232c0a8320ae3d30058139609ebdc22d6ba501800ffe67d0000000000d26a81cf3081cca103020105a20302010aa31530133011a10402020080a20904073005a0030101ffa481a83081a5a00703050040810010a11a3018a003020101a111300f1b0d41646d696e6973747261746f72a2061b04434f5250a3193017a003020102a110300e1b066b72627467741b04434f5250a511180f32313030303931333032343830355aa611180f32313030303931333032343830355aa7060204530e35c4a80e300c020112020111020117020103a91d301b3019a003020114a112041057533031202020202020202020202020",
+     "fields": [
+      {
+       "path": "eth",
+       "label": "Ethernet II",
+       "offset": 0,
+       "length": 14,
+       "value": "00:15:5d:00:6c:03 → 00:15:5d:00:6c:01",
+       "note": "Link layer: the frame as it crossed the virtual switch.",
+       "depth": 0
+      },
+      {
+       "path": "eth.dst",
+       "label": "Destination MAC",
+       "offset": 0,
+       "length": 6,
+       "value": "00:15:5d:00:6c:01",
+       "note": "Hardware address of the next hop. 00:15:5d is the Hyper-V prefix.",
+       "depth": 1
+      },
+      {
+       "path": "eth.src",
+       "label": "Source MAC",
+       "offset": 6,
+       "length": 6,
+       "value": "00:15:5d:00:6c:03",
+       "note": "Hardware address of the sender's virtual NIC.",
+       "depth": 1
+      },
+      {
+       "path": "eth.type",
+       "label": "EtherType",
+       "offset": 12,
+       "length": 2,
+       "value": "0x0800",
+       "note": "0x0800 means an IPv4 packet follows.",
+       "depth": 1
+      },
+      {
+       "path": "ip",
+       "label": "Internet Protocol v4",
+       "offset": 14,
+       "length": 20,
+       "value": "192.168.50.50 → 192.168.50.10",
+       "note": "Network layer: which host sent it and which host it is for.",
+       "depth": 0
+      },
+      {
+       "path": "ip.len",
+       "label": "Total length",
+       "offset": 16,
+       "length": 2,
+       "value": "254",
+       "note": "Bytes in this IP packet, header included.",
+       "depth": 1
+      },
+      {
+       "path": "ip.ttl",
+       "label": "Time to live",
+       "offset": 22,
+       "length": 1,
+       "value": "128",
+       "note": "Hop limit. Windows starts at 128.",
+       "depth": 1
+      },
+      {
+       "path": "ip.proto",
+       "label": "Protocol",
+       "offset": 23,
+       "length": 1,
+       "value": "6 (TCP)",
+       "note": "Which transport protocol is inside.",
+       "depth": 1
+      },
+      {
+       "path": "ip.src",
+       "label": "Source address",
+       "offset": 26,
+       "length": 4,
+       "value": "192.168.50.50",
+       "note": "Lab address of the sender.",
+       "depth": 1
+      },
+      {
+       "path": "ip.dst",
+       "label": "Destination address",
+       "offset": 30,
+       "length": 4,
+       "value": "192.168.50.10",
+       "note": "Lab address of the receiver.",
+       "depth": 1
+      },
+      {
+       "path": "tcp",
+       "label": "Transmission Control Protocol",
+       "offset": 34,
+       "length": 20,
+       "value": "58323 → 88 [PSH, ACK]",
+       "note": "Transport layer: a reliable, ordered byte stream.",
+       "depth": 0
+      },
+      {
+       "path": "tcp.srcport",
+       "label": "Source port",
+       "offset": 34,
+       "length": 2,
+       "value": "58323",
+       "note": "Ephemeral port chosen by the client.",
+       "depth": 1
+      },
+      {
+       "path": "tcp.dstport",
+       "label": "Destination port",
+       "offset": 36,
+       "length": 2,
+       "value": "88",
+       "note": "Port 88 is Kerberos (the KDC).",
+       "depth": 1
+      },
+      {
+       "path": "tcp.seq",
+       "label": "Sequence number",
+       "offset": 38,
+       "length": 4,
+       "value": "328600043",
+       "note": "Position of this data in the stream. Random start, so it differs in every capture.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.ack",
+       "label": "Acknowledgment number",
+       "offset": 42,
+       "length": 4,
+       "value": "3693270714",
+       "note": "Next byte expected from the other side.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.flags",
+       "label": "Flags",
+       "offset": 47,
+       "length": 1,
+       "value": "PSH, ACK",
+       "note": "PSH: hand the data to the application now. ACK: the acknowledgment number is valid.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.record-mark",
+       "label": "Record mark",
+       "offset": 54,
+       "length": 4,
+       "value": "210",
+       "note": "Over TCP, each Kerberos message starts with its length in 4 bytes.",
+       "depth": 0
+      },
+      {
+       "path": "kerberos",
+       "label": "Kerberos AS-REQ",
+       "offset": 58,
+       "length": 210,
+       "value": "AS-REQ",
+       "note": "Authentication Service request: the client asks the KDC for a ticket-granting ticket (TGT).",
+       "depth": 0
+      },
+      {
+       "path": "kerberos.pvno",
+       "label": "pvno",
+       "offset": 64,
+       "length": 5,
+       "value": "5",
+       "note": "Protocol version: always 5.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.msg-type",
+       "label": "msg-type",
+       "offset": 69,
+       "length": 5,
+       "value": "10 (AS-REQ)",
+       "note": "10 = AS-REQ: asking the KDC for a TGT.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.padata",
+       "label": "padata",
+       "offset": 74,
+       "length": 23,
+       "value": "PA-PAC-REQUEST",
+       "note": "Pre-authentication data sent with the request.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.padata.PA-PAC-REQUEST",
+       "label": "PA-PAC-REQUEST",
+       "offset": 78,
+       "length": 19,
+       "value": "type 128",
+       "note": "Asks for a PAC (group memberships) in the ticket.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.padata.PA-PAC-REQUEST.include-pac",
+       "label": "include-pac",
+       "offset": 86,
+       "length": 11,
+       "value": "true",
+       "note": "Asks the KDC to put a PAC (group memberships) in the ticket.",
+       "depth": 3
+      },
+      {
+       "path": "kerberos.req-body",
+       "label": "req-body",
+       "offset": 97,
+       "length": 171,
+       "value": "request body",
+       "note": "What is being asked for.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.req-body.kdc-options",
+       "label": "kdc-options",
+       "offset": 103,
+       "length": 9,
+       "value": "forwardable, renewable, canonicalize, renewable-ok",
+       "note": "Flags requested for the ticket, such as forwardable and renewable.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.req-body.cname",
+       "label": "cname",
+       "offset": 112,
+       "length": 28,
+       "value": "Administrator",
+       "note": "The client asking.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.req-body.cname.name-type",
+       "label": "name-type",
+       "offset": 116,
+       "length": 5,
+       "value": "1 (NT-PRINCIPAL)",
+       "note": "An ordinary user or account name.",
+       "depth": 3
+      },
+      {
+       "path": "kerberos.req-body.cname.name-string",
+       "label": "name-string",
+       "offset": 121,
+       "length": 19,
+       "value": "Administrator",
+       "note": "The name parts, joined with \"/\".",
+       "depth": 3
+      },
+      {
+       "path": "kerberos.req-body.realm",
+       "label": "realm",
+       "offset": 140,
+       "length": 8,
+       "value": "CORP",
+       "note": "The realm (AD domain) being asked.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.req-body.sname",
+       "label": "sname",
+       "offset": 148,
+       "length": 27,
+       "value": "krbtgt/CORP",
+       "note": "krbtgt/REALM: asking for a ticket-granting ticket.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.req-body.sname.name-type",
+       "label": "name-type",
+       "offset": 152,
+       "length": 5,
+       "value": "2 (NT-SRV-INST)",
+       "note": "A service instance: service/host.",
+       "depth": 3
+      },
+      {
+       "path": "kerberos.req-body.sname.name-string",
+       "label": "name-string",
+       "offset": 157,
+       "length": 18,
+       "value": "krbtgt/CORP",
+       "note": "The name parts, joined with \"/\".",
+       "depth": 3
+      },
+      {
+       "path": "kerberos.req-body.till",
+       "label": "till",
+       "offset": 175,
+       "length": 19,
+       "value": "2100-09-13 02:48:05 UTC",
+       "note": "Requested expiry. Windows asks for a far-future time and the KDC caps it (10 hours by default).",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.req-body.rtime",
+       "label": "rtime",
+       "offset": 194,
+       "length": 19,
+       "value": "2100-09-13 02:48:05 UTC",
+       "note": "Requested renewal limit.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.req-body.nonce",
+       "label": "nonce",
+       "offset": 213,
+       "length": 8,
+       "value": "1393440196",
+       "note": "Random number the KDC must echo back inside the encrypted reply. Differs every time.",
+       "depth": 2,
+       "example": true
+      },
+      {
+       "path": "kerberos.req-body.etype",
+       "label": "etype",
+       "offset": 221,
+       "length": 16,
+       "value": "18 (aes256-cts-hmac-sha1-96), 17 (aes128-cts-hmac-sha1-96), 23 (rc4-hmac), 3 (des-cbc-md5)",
+       "note": "Encryption types the client supports, most preferred first.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.req-body.addresses",
+       "label": "addresses",
+       "offset": 237,
+       "length": 31,
+       "value": "present",
+       "note": "Client addresses (NetBIOS name).",
+       "depth": 2
+      }
+     ],
+     "layers": [
+      {
+       "name": "Ethernet",
+       "length": 14
+      },
+      {
+       "name": "IPv4",
+       "length": 20
+      },
+      {
+       "name": "TCP",
+       "length": 20
+      },
+      {
+       "name": "Kerberos",
+       "length": 214
+      }
+     ],
+     "transport": "TCP",
+     "source": {
+      "pcap": "ws01.pcapng",
+      "frame": 4
+     }
+    },
+    {
+     "from": "dc01",
+     "to": "ws01",
+     "color": "violet",
+     "label": "KRB-ERROR",
+     "lines": [
+      "pre-authentication",
+      "required"
+     ],
+     "time": 0.002545,
+     "src": "192.168.50.10",
+     "dst": "192.168.50.50",
+     "proto": "KRB5",
+     "info": "KRB-ERROR KDC_ERR_PREAUTH_REQUIRED",
+     "len": 320,
+     "bytes": "00155d006c0300155d006c01080045000132e1504000800632e8c0a8320ac0a832320058e3d3dc22d6ba13960ac1501800ff1e420000000001067e8201023081ffa003020105a10302011ea411180f32303236313231373130353832395aa5050203075731a603020119a9061b04434f5250aa193017a003020102a110300e1b066b72627467741b04434f5250ac81b00481ad3081aa304aa103020113a2430441303f301aa003020112a1131b114443303141646d696e6973747261746f72301aa003020111a1131b114443303141646d696e6973747261746f723005a003020117303ba10302016fa23404323030300b0609608648016503040203300b0609608648016503040202300b0609608648016503040201300706052b0e03021a3009a103020102a20204003009a103020110a20204003009a10302010fa2020400",
+     "fields": [
+      {
+       "path": "eth",
+       "label": "Ethernet II",
+       "offset": 0,
+       "length": 14,
+       "value": "00:15:5d:00:6c:01 → 00:15:5d:00:6c:03",
+       "note": "Link layer: the frame as it crossed the virtual switch.",
+       "depth": 0
+      },
+      {
+       "path": "eth.dst",
+       "label": "Destination MAC",
+       "offset": 0,
+       "length": 6,
+       "value": "00:15:5d:00:6c:03",
+       "note": "Hardware address of the next hop. 00:15:5d is the Hyper-V prefix.",
+       "depth": 1
+      },
+      {
+       "path": "eth.src",
+       "label": "Source MAC",
+       "offset": 6,
+       "length": 6,
+       "value": "00:15:5d:00:6c:01",
+       "note": "Hardware address of the sender's virtual NIC.",
+       "depth": 1
+      },
+      {
+       "path": "eth.type",
+       "label": "EtherType",
+       "offset": 12,
+       "length": 2,
+       "value": "0x0800",
+       "note": "0x0800 means an IPv4 packet follows.",
+       "depth": 1
+      },
+      {
+       "path": "ip",
+       "label": "Internet Protocol v4",
+       "offset": 14,
+       "length": 20,
+       "value": "192.168.50.10 → 192.168.50.50",
+       "note": "Network layer: which host sent it and which host it is for.",
+       "depth": 0
+      },
+      {
+       "path": "ip.len",
+       "label": "Total length",
+       "offset": 16,
+       "length": 2,
+       "value": "306",
+       "note": "Bytes in this IP packet, header included.",
+       "depth": 1
+      },
+      {
+       "path": "ip.ttl",
+       "label": "Time to live",
+       "offset": 22,
+       "length": 1,
+       "value": "128",
+       "note": "Hop limit. Windows starts at 128.",
+       "depth": 1
+      },
+      {
+       "path": "ip.proto",
+       "label": "Protocol",
+       "offset": 23,
+       "length": 1,
+       "value": "6 (TCP)",
+       "note": "Which transport protocol is inside.",
+       "depth": 1
+      },
+      {
+       "path": "ip.src",
+       "label": "Source address",
+       "offset": 26,
+       "length": 4,
+       "value": "192.168.50.10",
+       "note": "Lab address of the sender.",
+       "depth": 1
+      },
+      {
+       "path": "ip.dst",
+       "label": "Destination address",
+       "offset": 30,
+       "length": 4,
+       "value": "192.168.50.50",
+       "note": "Lab address of the receiver.",
+       "depth": 1
+      },
+      {
+       "path": "tcp",
+       "label": "Transmission Control Protocol",
+       "offset": 34,
+       "length": 20,
+       "value": "88 → 58323 [PSH, ACK]",
+       "note": "Transport layer: a reliable, ordered byte stream.",
+       "depth": 0
+      },
+      {
+       "path": "tcp.srcport",
+       "label": "Source port",
+       "offset": 34,
+       "length": 2,
+       "value": "88",
+       "note": "Port 88 is Kerberos (the KDC).",
+       "depth": 1
+      },
+      {
+       "path": "tcp.dstport",
+       "label": "Destination port",
+       "offset": 36,
+       "length": 2,
+       "value": "58323",
+       "note": "Ephemeral port chosen by the client.",
+       "depth": 1
+      },
+      {
+       "path": "tcp.seq",
+       "label": "Sequence number",
+       "offset": 38,
+       "length": 4,
+       "value": "3693270714",
+       "note": "Position of this data in the stream. Random start, so it differs in every capture.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.ack",
+       "label": "Acknowledgment number",
+       "offset": 42,
+       "length": 4,
+       "value": "328600257",
+       "note": "Next byte expected from the other side.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.flags",
+       "label": "Flags",
+       "offset": 47,
+       "length": 1,
+       "value": "PSH, ACK",
+       "note": "PSH: hand the data to the application now. ACK: the acknowledgment number is valid.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.record-mark",
+       "label": "Record mark",
+       "offset": 54,
+       "length": 4,
+       "value": "262",
+       "note": "Over TCP, each Kerberos message starts with its length in 4 bytes.",
+       "depth": 0
+      },
+      {
+       "path": "kerberos",
+       "label": "Kerberos KRB-ERROR",
+       "offset": 58,
+       "length": 262,
+       "value": "KRB-ERROR",
+       "note": "Kerberos error from the KDC.",
+       "depth": 0
+      },
+      {
+       "path": "kerberos.pvno",
+       "label": "pvno",
+       "offset": 65,
+       "length": 5,
+       "value": "5",
+       "note": "Protocol version: always 5.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.msg-type",
+       "label": "msg-type",
+       "offset": 70,
+       "length": 5,
+       "value": "30 (KRB-ERROR)",
+       "note": "30 = KRB-ERROR.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.stime",
+       "label": "stime",
+       "offset": 75,
+       "length": 19,
+       "value": "2026-12-17 10:58:29 UTC",
+       "note": "The KDC's clock. Kerberos needs clocks within 5 minutes.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "kerberos.error-code",
+       "label": "error-code",
+       "offset": 101,
+       "length": 5,
+       "value": "25 (KDC_ERR_PREAUTH_REQUIRED)",
+       "note": "Pre-authentication required: the KDC will not answer until the client proves it knows the password. Windows expects this and retries with an encrypted timestamp.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.realm",
+       "label": "realm",
+       "offset": 106,
+       "length": 8,
+       "value": "CORP",
+       "note": "Realm of the KDC.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.sname",
+       "label": "sname",
+       "offset": 114,
+       "length": 27,
+       "value": "krbtgt/CORP",
+       "note": "The service that was asked for.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.sname.name-type",
+       "label": "name-type",
+       "offset": 118,
+       "length": 5,
+       "value": "2 (NT-SRV-INST)",
+       "note": "A service instance: service/host.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.sname.name-string",
+       "label": "name-string",
+       "offset": 123,
+       "length": 18,
+       "value": "krbtgt/CORP",
+       "note": "The name parts, joined with \"/\".",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.e-data",
+       "label": "e-data",
+       "offset": 141,
+       "length": 179,
+       "value": "METHOD-DATA",
+       "note": "Hints for the retry: which pre-authentication to use and the salt.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.e-data.PA-ETYPE-INFO2",
+       "label": "PA-ETYPE-INFO2",
+       "offset": 150,
+       "length": 76,
+       "value": "type 19",
+       "note": "Which encryption types and salts the KDC expects.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.e-data.PA-ETYPE-INFO2.entry0",
+       "label": "ETYPE-INFO2 entry",
+       "offset": 163,
+       "length": 28,
+       "value": "aes256-cts-hmac-sha1-96",
+       "note": "An encryption type the KDC will accept, and how to make the key.",
+       "depth": 3
+      },
+      {
+       "path": "kerberos.e-data.PA-ETYPE-INFO2.entry0.etype",
+       "label": "etype",
+       "offset": 165,
+       "length": 5,
+       "value": "18 (aes256-cts-hmac-sha1-96)",
+       "note": "Encryption type.",
+       "depth": 4
+      },
+      {
+       "path": "kerberos.e-data.PA-ETYPE-INFO2.entry0.salt",
+       "label": "salt",
+       "offset": 170,
+       "length": 21,
+       "value": "DC01Administrator",
+       "note": "Salt for turning the password into a key: realm in capitals + user name. Same password, different salt, different key.",
+       "depth": 4
+      },
+      {
+       "path": "kerberos.e-data.PA-ETYPE-INFO2.entry1",
+       "label": "ETYPE-INFO2 entry",
+       "offset": 191,
+       "length": 28,
+       "value": "aes128-cts-hmac-sha1-96",
+       "note": "An encryption type the KDC will accept, and how to make the key.",
+       "depth": 3
+      },
+      {
+       "path": "kerberos.e-data.PA-ETYPE-INFO2.entry1.etype",
+       "label": "etype",
+       "offset": 193,
+       "length": 5,
+       "value": "17 (aes128-cts-hmac-sha1-96)",
+       "note": "Encryption type.",
+       "depth": 4
+      },
+      {
+       "path": "kerberos.e-data.PA-ETYPE-INFO2.entry1.salt",
+       "label": "salt",
+       "offset": 198,
+       "length": 21,
+       "value": "DC01Administrator",
+       "note": "Salt for turning the password into a key: realm in capitals + user name. Same password, different salt, different key.",
+       "depth": 4
+      },
+      {
+       "path": "kerberos.e-data.PA-ETYPE-INFO2.entry2",
+       "label": "ETYPE-INFO2 entry",
+       "offset": 219,
+       "length": 7,
+       "value": "rc4-hmac",
+       "note": "An encryption type the KDC will accept, and how to make the key.",
+       "depth": 3
+      },
+      {
+       "path": "kerberos.e-data.PA-ETYPE-INFO2.entry2.etype",
+       "label": "etype",
+       "offset": 221,
+       "length": 5,
+       "value": "23 (rc4-hmac)",
+       "note": "Encryption type.",
+       "depth": 4
+      },
+      {
+       "path": "kerberos.e-data.111",
+       "label": "padata-type 111",
+       "offset": 226,
+       "length": 61,
+       "value": "type 111",
+       "note": "Pre-authentication data.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.e-data.PA-ENC-TIMESTAMP",
+       "label": "PA-ENC-TIMESTAMP",
+       "offset": 287,
+       "length": 11,
+       "value": "type 2",
+       "note": "The current time encrypted with the user's key: proof the client knows the password before the KDC replies.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.e-data.PA-PK-AS-REQ",
+       "label": "PA-PK-AS-REQ",
+       "offset": 298,
+       "length": 11,
+       "value": "type 16",
+       "note": "Pre-authentication data.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.e-data.15",
+       "label": "padata-type 15",
+       "offset": 309,
+       "length": 11,
+       "value": "type 15",
+       "note": "Pre-authentication data.",
+       "depth": 2
+      }
+     ],
+     "layers": [
+      {
+       "name": "Ethernet",
+       "length": 14
+      },
+      {
+       "name": "IPv4",
+       "length": 20
+      },
+      {
+       "name": "TCP",
+       "length": 20
+      },
+      {
+       "name": "Kerberos",
+       "length": 266
+      }
+     ],
+     "transport": "TCP",
+     "source": {
+      "pcap": "ws01.pcapng",
+      "frame": 5
+     }
+    }
+   ]
+  },
+  {
+   "title": "A target with pre-auth off",
+   "desc": "WS01 asks for a TGT for svc-asrep, and sends no proof at all.",
+   "detail": "svc-asrep has \"Do not require Kerberos pre-authentication\" set, so the attacker needs only the account name. This AS-REQ carries no PA-ENC-TIMESTAMP: it just names svc-asrep, asks for krbtgt/CORP.LAB, and offers a single weak cipher, 23 (rc4-hmac).",
+   "facts": [
+    [
+     "Target",
+     "svc-asrep"
+    ],
+    [
+     "Pre-auth",
+     "none sent"
+    ],
+    [
+     "Cipher asked",
+     "23 (rc4-hmac)"
+    ]
+   ],
+   "events": [
+    {
+     "from": "ws01",
+     "to": "dc01",
+     "color": "red",
+     "label": "AS-REQ",
+     "lines": [
+      "svc-asrep",
+      "no pre-auth"
+     ],
+     "time": 1.769522,
+     "src": "192.168.50.50",
+     "dst": "192.168.50.10",
+     "proto": "KRB5",
+     "info": "AS-REQ, cname svc-asrep, sname krbtgt/CORP.LAB",
+     "len": 186,
+     "bytes": "00155d006c0100155d006c030800450000ac7f96400080060000c0a83232c0a8320ae3d80058eb28b4160f39b977501800ffe62b0000000000806a7e307ca103020105a20302010aa470306ea00703050040810010a1163014a003020101a10d300b1b097376632d6173726570a20a1b08434f52502e4c4142a31d301ba003020102a11430121b066b72627467741b08434f52502e4c4142a511180f32303337303931333032343830355aa70602044114d9c8a8053003020117",
+     "fields": [
+      {
+       "path": "eth",
+       "label": "Ethernet II",
+       "offset": 0,
+       "length": 14,
+       "value": "00:15:5d:00:6c:03 → 00:15:5d:00:6c:01",
+       "note": "Link layer: the frame as it crossed the virtual switch.",
+       "depth": 0
+      },
+      {
+       "path": "eth.dst",
+       "label": "Destination MAC",
+       "offset": 0,
+       "length": 6,
+       "value": "00:15:5d:00:6c:01",
+       "note": "Hardware address of the next hop. 00:15:5d is the Hyper-V prefix.",
+       "depth": 1
+      },
+      {
+       "path": "eth.src",
+       "label": "Source MAC",
+       "offset": 6,
+       "length": 6,
+       "value": "00:15:5d:00:6c:03",
+       "note": "Hardware address of the sender's virtual NIC.",
+       "depth": 1
+      },
+      {
+       "path": "eth.type",
+       "label": "EtherType",
+       "offset": 12,
+       "length": 2,
+       "value": "0x0800",
+       "note": "0x0800 means an IPv4 packet follows.",
+       "depth": 1
+      },
+      {
+       "path": "ip",
+       "label": "Internet Protocol v4",
+       "offset": 14,
+       "length": 20,
+       "value": "192.168.50.50 → 192.168.50.10",
+       "note": "Network layer: which host sent it and which host it is for.",
+       "depth": 0
+      },
+      {
+       "path": "ip.len",
+       "label": "Total length",
+       "offset": 16,
+       "length": 2,
+       "value": "172",
+       "note": "Bytes in this IP packet, header included.",
+       "depth": 1
+      },
+      {
+       "path": "ip.ttl",
+       "label": "Time to live",
+       "offset": 22,
+       "length": 1,
+       "value": "128",
+       "note": "Hop limit. Windows starts at 128.",
+       "depth": 1
+      },
+      {
+       "path": "ip.proto",
+       "label": "Protocol",
+       "offset": 23,
+       "length": 1,
+       "value": "6 (TCP)",
+       "note": "Which transport protocol is inside.",
+       "depth": 1
+      },
+      {
+       "path": "ip.src",
+       "label": "Source address",
+       "offset": 26,
+       "length": 4,
+       "value": "192.168.50.50",
+       "note": "Lab address of the sender.",
+       "depth": 1
+      },
+      {
+       "path": "ip.dst",
+       "label": "Destination address",
+       "offset": 30,
+       "length": 4,
+       "value": "192.168.50.10",
+       "note": "Lab address of the receiver.",
+       "depth": 1
+      },
+      {
+       "path": "tcp",
+       "label": "Transmission Control Protocol",
+       "offset": 34,
+       "length": 20,
+       "value": "58328 → 88 [PSH, ACK]",
+       "note": "Transport layer: a reliable, ordered byte stream.",
+       "depth": 0
+      },
+      {
+       "path": "tcp.srcport",
+       "label": "Source port",
+       "offset": 34,
+       "length": 2,
+       "value": "58328",
+       "note": "Ephemeral port chosen by the client.",
+       "depth": 1
+      },
+      {
+       "path": "tcp.dstport",
+       "label": "Destination port",
+       "offset": 36,
+       "length": 2,
+       "value": "88",
+       "note": "Port 88 is Kerberos (the KDC).",
+       "depth": 1
+      },
+      {
+       "path": "tcp.seq",
+       "label": "Sequence number",
+       "offset": 38,
+       "length": 4,
+       "value": "3945313302",
+       "note": "Position of this data in the stream. Random start, so it differs in every capture.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.ack",
+       "label": "Acknowledgment number",
+       "offset": 42,
+       "length": 4,
+       "value": "255441271",
+       "note": "Next byte expected from the other side.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.flags",
+       "label": "Flags",
+       "offset": 47,
+       "length": 1,
+       "value": "PSH, ACK",
+       "note": "PSH: hand the data to the application now. ACK: the acknowledgment number is valid.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.record-mark",
+       "label": "Record mark",
+       "offset": 54,
+       "length": 4,
+       "value": "128",
+       "note": "Over TCP, each Kerberos message starts with its length in 4 bytes.",
+       "depth": 0
+      },
+      {
+       "path": "kerberos",
+       "label": "Kerberos AS-REQ",
+       "offset": 58,
+       "length": 128,
+       "value": "AS-REQ",
+       "note": "Authentication Service request: the client asks the KDC for a ticket-granting ticket (TGT).",
+       "depth": 0
+      },
+      {
+       "path": "kerberos.pvno",
+       "label": "pvno",
+       "offset": 62,
+       "length": 5,
+       "value": "5",
+       "note": "Protocol version: always 5.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.msg-type",
+       "label": "msg-type",
+       "offset": 67,
+       "length": 5,
+       "value": "10 (AS-REQ)",
+       "note": "10 = AS-REQ: asking the KDC for a TGT.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.req-body",
+       "label": "req-body",
+       "offset": 72,
+       "length": 114,
+       "value": "request body",
+       "note": "What is being asked for.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.req-body.kdc-options",
+       "label": "kdc-options",
+       "offset": 76,
+       "length": 9,
+       "value": "forwardable, renewable, canonicalize, renewable-ok",
+       "note": "Flags requested for the ticket, such as forwardable and renewable.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.req-body.cname",
+       "label": "cname",
+       "offset": 85,
+       "length": 24,
+       "value": "svc-asrep",
+       "note": "The client asking.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.req-body.cname.name-type",
+       "label": "name-type",
+       "offset": 89,
+       "length": 5,
+       "value": "1 (NT-PRINCIPAL)",
+       "note": "An ordinary user or account name.",
+       "depth": 3
+      },
+      {
+       "path": "kerberos.req-body.cname.name-string",
+       "label": "name-string",
+       "offset": 94,
+       "length": 15,
+       "value": "svc-asrep",
+       "note": "The name parts, joined with \"/\".",
+       "depth": 3
+      },
+      {
+       "path": "kerberos.req-body.realm",
+       "label": "realm",
+       "offset": 109,
+       "length": 12,
+       "value": "CORP.LAB",
+       "note": "The realm (AD domain) being asked.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.req-body.sname",
+       "label": "sname",
+       "offset": 121,
+       "length": 31,
+       "value": "krbtgt/CORP.LAB",
+       "note": "krbtgt/REALM: asking for a ticket-granting ticket.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.req-body.sname.name-type",
+       "label": "name-type",
+       "offset": 125,
+       "length": 5,
+       "value": "2 (NT-SRV-INST)",
+       "note": "A service instance: service/host.",
+       "depth": 3
+      },
+      {
+       "path": "kerberos.req-body.sname.name-string",
+       "label": "name-string",
+       "offset": 130,
+       "length": 22,
+       "value": "krbtgt/CORP.LAB",
+       "note": "The name parts, joined with \"/\".",
+       "depth": 3
+      },
+      {
+       "path": "kerberos.req-body.till",
+       "label": "till",
+       "offset": 152,
+       "length": 19,
+       "value": "2037-09-13 02:48:05 UTC",
+       "note": "Requested expiry. Windows asks for a far-future time and the KDC caps it (10 hours by default).",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.req-body.nonce",
+       "label": "nonce",
+       "offset": 171,
+       "length": 8,
+       "value": "1091885512",
+       "note": "Random number the KDC must echo back inside the encrypted reply. Differs every time.",
+       "depth": 2,
+       "example": true
+      },
+      {
+       "path": "kerberos.req-body.etype",
+       "label": "etype",
+       "offset": 179,
+       "length": 7,
+       "value": "23 (rc4-hmac)",
+       "note": "Encryption types the client supports, most preferred first.",
+       "depth": 2
+      }
+     ],
+     "layers": [
+      {
+       "name": "Ethernet",
+       "length": 14
+      },
+      {
+       "name": "IPv4",
+       "length": 20
+      },
+      {
+       "name": "TCP",
+       "length": 20
+      },
+      {
+       "name": "Kerberos",
+       "length": 132
+      }
+     ],
+     "transport": "TCP",
+     "source": {
+      "pcap": "ws01.pcapng",
+      "frame": 82
+     }
+    }
+   ]
+  },
+  {
+   "title": "A hash falls out, cracked offline",
+   "desc": "DC01 returns an AS-REP for svc-asrep; its enc-part is a crackable hash.",
+   "detail": "The reply's enc-part is locked with svc-asrep's own key (23 (rc4-hmac)), derived straight from its password. That blob is the attacker's hash (hashcat $krb5asrep$23). Taken offline, a 1000-word dictionary recovered the password in 105 guesses (24 ms): no further traffic, nothing for the DC to notice. DC01 only logged a normal ticket request, 4768 logged: svc-asrep, service krbtgt, ticket etype 0x17, pre-auth type 0, status 0x0 (note pre-auth type 0).",
+   "facts": [
+    [
+     "Reply for",
+     "svc-asrep"
+    ],
+    [
+     "enc-part",
+     "23 (rc4-hmac), locked with svc-asrep's key"
+    ],
+    [
+     "Hash",
+     "$krb5asrep$23"
+    ],
+    [
+     "Offline crack",
+     "105/1000 guesses, 24 ms"
+    ],
+    [
+     "DC01 log",
+     "4768 logged: svc-asrep, service krbtgt, ticket etype 0x17, pre-auth type 0, status 0x0"
+    ]
+   ],
+   "events": [
+    {
+     "from": "dc01",
+     "to": "ws01",
+     "color": "violet",
+     "label": "AS-REP",
+     "lines": [
+      "roastable enc-part",
+      "cracked offline"
+     ],
+     "time": 1.770839,
+     "src": "192.168.50.10",
+     "dst": "192.168.50.50",
+     "proto": "KRB5",
+     "info": "AS-REP, cname svc-asrep, sname krbtgt/CORP.LAB",
+     "len": 1538,
+     "bytes": "00155d006c0300155d006c010800450005f4e161400080060000c0a8320ac0a832320058e3d80f39b977eb28b49a501800ffe5930000000005c86b8205c4308205c0a003020105a10302010ba30a1b08434f52502e4c4142a4163014a003020101a10d300b1b097376632d6173726570a582046c6182046830820464a003020105a10a1b08434f52502e4c4142a21d301ba003020102a11430121b066b72627467741b08434f52502e4c4142a38204303082042ca003020117a103020102a282041e0482041a000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a682011e3082011aa003020117a103020102a282010c04820108000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+     "fields": [
+      {
+       "path": "eth",
+       "label": "Ethernet II",
+       "offset": 0,
+       "length": 14,
+       "value": "00:15:5d:00:6c:01 → 00:15:5d:00:6c:03",
+       "note": "Link layer: the frame as it crossed the virtual switch.",
+       "depth": 0
+      },
+      {
+       "path": "eth.dst",
+       "label": "Destination MAC",
+       "offset": 0,
+       "length": 6,
+       "value": "00:15:5d:00:6c:03",
+       "note": "Hardware address of the next hop. 00:15:5d is the Hyper-V prefix.",
+       "depth": 1
+      },
+      {
+       "path": "eth.src",
+       "label": "Source MAC",
+       "offset": 6,
+       "length": 6,
+       "value": "00:15:5d:00:6c:01",
+       "note": "Hardware address of the sender's virtual NIC.",
+       "depth": 1
+      },
+      {
+       "path": "eth.type",
+       "label": "EtherType",
+       "offset": 12,
+       "length": 2,
+       "value": "0x0800",
+       "note": "0x0800 means an IPv4 packet follows.",
+       "depth": 1
+      },
+      {
+       "path": "ip",
+       "label": "Internet Protocol v4",
+       "offset": 14,
+       "length": 20,
+       "value": "192.168.50.10 → 192.168.50.50",
+       "note": "Network layer: which host sent it and which host it is for.",
+       "depth": 0
+      },
+      {
+       "path": "ip.len",
+       "label": "Total length",
+       "offset": 16,
+       "length": 2,
+       "value": "1524",
+       "note": "Bytes in this IP packet, header included.",
+       "depth": 1
+      },
+      {
+       "path": "ip.ttl",
+       "label": "Time to live",
+       "offset": 22,
+       "length": 1,
+       "value": "128",
+       "note": "Hop limit. Windows starts at 128.",
+       "depth": 1
+      },
+      {
+       "path": "ip.proto",
+       "label": "Protocol",
+       "offset": 23,
+       "length": 1,
+       "value": "6 (TCP)",
+       "note": "Which transport protocol is inside.",
+       "depth": 1
+      },
+      {
+       "path": "ip.src",
+       "label": "Source address",
+       "offset": 26,
+       "length": 4,
+       "value": "192.168.50.10",
+       "note": "Lab address of the sender.",
+       "depth": 1
+      },
+      {
+       "path": "ip.dst",
+       "label": "Destination address",
+       "offset": 30,
+       "length": 4,
+       "value": "192.168.50.50",
+       "note": "Lab address of the receiver.",
+       "depth": 1
+      },
+      {
+       "path": "tcp",
+       "label": "Transmission Control Protocol",
+       "offset": 34,
+       "length": 20,
+       "value": "88 → 58328 [PSH, ACK]",
+       "note": "Transport layer: a reliable, ordered byte stream.",
+       "depth": 0
+      },
+      {
+       "path": "tcp.srcport",
+       "label": "Source port",
+       "offset": 34,
+       "length": 2,
+       "value": "88",
+       "note": "Port 88 is Kerberos (the KDC).",
+       "depth": 1
+      },
+      {
+       "path": "tcp.dstport",
+       "label": "Destination port",
+       "offset": 36,
+       "length": 2,
+       "value": "58328",
+       "note": "Ephemeral port chosen by the client.",
+       "depth": 1
+      },
+      {
+       "path": "tcp.seq",
+       "label": "Sequence number",
+       "offset": 38,
+       "length": 4,
+       "value": "255441271",
+       "note": "Position of this data in the stream. Random start, so it differs in every capture.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.ack",
+       "label": "Acknowledgment number",
+       "offset": 42,
+       "length": 4,
+       "value": "3945313434",
+       "note": "Next byte expected from the other side.",
+       "depth": 1,
+       "example": true
+      },
+      {
+       "path": "tcp.flags",
+       "label": "Flags",
+       "offset": 47,
+       "length": 1,
+       "value": "PSH, ACK",
+       "note": "PSH: hand the data to the application now. ACK: the acknowledgment number is valid.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.record-mark",
+       "label": "Record mark",
+       "offset": 54,
+       "length": 4,
+       "value": "1480",
+       "note": "Over TCP, each Kerberos message starts with its length in 4 bytes.",
+       "depth": 0
+      },
+      {
+       "path": "kerberos",
+       "label": "Kerberos AS-REP",
+       "offset": 58,
+       "length": 1480,
+       "value": "AS-REP",
+       "note": "Authentication Service reply: a TGT locked with the krbtgt key, and session key 1 locked with the user's key.",
+       "depth": 0
+      },
+      {
+       "path": "kerberos.pvno",
+       "label": "pvno",
+       "offset": 66,
+       "length": 5,
+       "value": "5",
+       "note": "Protocol version: always 5.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.msg-type",
+       "label": "msg-type",
+       "offset": 71,
+       "length": 5,
+       "value": "11 (AS-REP)",
+       "note": "11 = AS-REP: the KDC issues a TGT.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.crealm",
+       "label": "crealm",
+       "offset": 76,
+       "length": 12,
+       "value": "CORP.LAB",
+       "note": "The client's realm.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.cname",
+       "label": "cname",
+       "offset": 88,
+       "length": 24,
+       "value": "svc-asrep",
+       "note": "Who the ticket was issued to.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.cname.name-type",
+       "label": "name-type",
+       "offset": 92,
+       "length": 5,
+       "value": "1 (NT-PRINCIPAL)",
+       "note": "An ordinary user or account name.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.cname.name-string",
+       "label": "name-string",
+       "offset": 97,
+       "length": 15,
+       "value": "svc-asrep",
+       "note": "The name parts, joined with \"/\".",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.ticket",
+       "label": "ticket",
+       "offset": 112,
+       "length": 1136,
+       "value": "for krbtgt/CORP.LAB",
+       "note": "A ticket granting tickets (the TGT). The client carries it but cannot read it.",
+       "depth": 1
+      },
+      {
+       "path": "kerberos.ticket.realm",
+       "label": "realm",
+       "offset": 129,
+       "length": 12,
+       "value": "CORP.LAB",
+       "note": "Realm that issued the ticket (the AD domain in capitals).",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.ticket.sname",
+       "label": "sname",
+       "offset": 141,
+       "length": 31,
+       "value": "krbtgt/CORP.LAB",
+       "note": "Who the ticket is for.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.ticket.sname.name-type",
+       "label": "name-type",
+       "offset": 145,
+       "length": 5,
+       "value": "2 (NT-SRV-INST)",
+       "note": "A service instance: service/host.",
+       "depth": 3
+      },
+      {
+       "path": "kerberos.ticket.sname.name-string",
+       "label": "name-string",
+       "offset": 150,
+       "length": 22,
+       "value": "krbtgt/CORP.LAB",
+       "note": "The name parts, joined with \"/\".",
+       "depth": 3
+      },
+      {
+       "path": "kerberos.ticket.enc-part",
+       "label": "enc-part",
+       "offset": 172,
+       "length": 1076,
+       "value": "rc4-hmac, kvno 2",
+       "note": "The ticket body: client name, times, the session key and the PAC. Locked with the krbtgt account's key.",
+       "depth": 2,
+       "lockedWith": "krbtgt-key"
+      },
+      {
+       "path": "kerberos.ticket.enc-part.etype",
+       "label": "etype",
+       "offset": 180,
+       "length": 5,
+       "value": "23 (rc4-hmac)",
+       "note": "RC4: legacy and weak; Kerberoasting targets it.",
+       "depth": 3
+      },
+      {
+       "path": "kerberos.ticket.enc-part.kvno",
+       "label": "kvno",
+       "offset": 185,
+       "length": 5,
+       "value": "2",
+       "note": "Key version number: which version of the key was used. It goes up each time the password changes.",
+       "depth": 3
+      },
+      {
+       "path": "kerberos.ticket.enc-part.cipher",
+       "label": "cipher",
+       "offset": 198,
+       "length": 1050,
+       "value": "1050 bytes",
+       "note": "Ciphertext. Only the holder of the krbtgt account's key can open it, so the lesson shows it as ··.",
+       "depth": 3,
+       "opaque": true,
+       "lockedWith": "krbtgt-key"
+      },
+      {
+       "path": "kerberos.enc-part",
+       "label": "enc-part",
+       "offset": 1248,
+       "length": 290,
+       "value": "rc4-hmac, kvno 2",
+       "note": "For the client: session key 1, the nonce and the ticket times. Locked with alice's key (from her password).",
+       "depth": 1,
+       "lockedWith": "user-key"
+      },
+      {
+       "path": "kerberos.enc-part.etype",
+       "label": "etype",
+       "offset": 1256,
+       "length": 5,
+       "value": "23 (rc4-hmac)",
+       "note": "RC4: legacy and weak; Kerberoasting targets it.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.enc-part.kvno",
+       "label": "kvno",
+       "offset": 1261,
+       "length": 5,
+       "value": "2",
+       "note": "Key version number: which version of the key was used. It goes up each time the password changes.",
+       "depth": 2
+      },
+      {
+       "path": "kerberos.enc-part.cipher",
+       "label": "cipher",
+       "offset": 1274,
+       "length": 264,
+       "value": "264 bytes",
+       "note": "Ciphertext. Only the holder of alice's key (from her password) can open it, so the lesson shows it as ··.",
+       "depth": 2,
+       "opaque": true,
+       "lockedWith": "user-key"
+      }
+     ],
+     "layers": [
+      {
+       "name": "Ethernet",
+       "length": 14
+      },
+      {
+       "name": "IPv4",
+       "length": 20
+      },
+      {
+       "name": "TCP",
+       "length": 20
+      },
+      {
+       "name": "Kerberos",
+       "length": 1484
+      }
+     ],
+     "transport": "TCP",
+     "source": {
+      "pcap": "ws01.pcapng",
+      "frame": 83
+     }
+    }
+   ]
+  }
+ ],
+ "outro": {
+  "title": "One flag, one crackable hash",
+  "desc": "No password was ever sent.",
+  "text": "AS-REP roasting costs the attacker nothing but a username, and the only trace is a normal-looking 4768. The fixes: don't disable pre-authentication, disable RC4, and give service accounts long random passwords. Next: Kerberoasting, which needs no special flag at all, just a domain account."
+ },
+ "osBuild": "WS01 Microsoft Windows 11 Pro build 26300.9457; DC01 Microsoft Windows Server 2025 Standard Evaluation build 26100.32230",
+ "capture": {
+  "pcap": "asrep-roast/ws01.pcapng",
+  "capturedUtc": "2026-12-17T10:58:27.0670290Z",
+  "trigger": "WS01: Invoke-AsRepRoast -User svc-asrep -Realm CORP.LAB -Kdc 192.168.50.10 (no credential sent)",
+  "dcEvents": [
+   {
+    "id": 4768,
+    "user": "svc-asrep",
+    "service": "krbtgt",
+    "etype": "0x17",
+    "status": "0x0",
+    "preAuthType": "0"
+   }
+  ],
+  "sanitised": [
+   "the AS-REP enc-part ciphertext (zeroed, shown as ··): it is the attacker's $krb5asrep$ hash, carried away and cracked offline",
+   "all other EncryptedData ciphertext and SMB2 signatures (zeroed)"
+  ]
+ }
+}

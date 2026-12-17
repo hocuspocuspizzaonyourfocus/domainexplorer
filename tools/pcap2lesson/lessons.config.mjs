@@ -177,4 +177,90 @@ export const LESSONS = [
     },
     outro: { title: 'DC02 is caught up', desc: 'Authenticate, locate, bind, pull.', text: 'Every DC runs this against its partners on a schedule and whenever it is nudged, so a change made on one DC reaches them all. The protocol is in the open; the directory it carries is sealed with a key that only the two domain controllers share.' },
   },
+
+  {
+    id: 'asrep-roast', name: 'AS-REP Roasting', title: 'A ticket you can crack', flavor: 'red-team',
+    source: {
+      name: 'asrep-roast', pcap: 'ws01.pcapng',
+      nodes: [
+        { id: 'ws01', kind: 'workstation', label: 'WS01', ip: '192.168.50.50' },
+        { id: 'dc01', kind: 'dc', label: 'DC01 (KDC)', ip: '192.168.50.10' },
+      ],
+      nodeByIp: { '192.168.50.50': 'ws01', '192.168.50.10': 'dc01' },
+      osBuild: (m) => `WS01 ${m.ws01}; DC01 ${m.dc01}`,
+      sanitised: ["the AS-REP enc-part ciphertext (zeroed, shown as ··): it is the attacker's $krb5asrep$ hash, carried away and cracked offline", 'all other EncryptedData ciphertext and SMB2 signatures (zeroed)'],
+    },
+    legend: [['red', 'Attacker requests from WS01'], ['violet', 'KDC replies'], ['amber', 'A normal pre-auth challenge']],
+    overview: {
+      full: 'AS-REP Roasting: abusing Kerberos pre-authentication (RFC 4120 §3.1)',
+      description: 'Kerberos normally makes a client prove its password (pre-authentication) before the KDC will answer an AS-REQ. An account flagged "Do not require Kerberos pre-authentication" skips that check, so anyone who knows the account name can ask for its AS-REP and crack the enc-part offline. This target is RC4-enabled, which makes the crack fast.',
+      facts: [['Attack', 'AS-REP Roasting (hashcat 18200)'], ['Needs', 'only the account name; no credential'], ['Target', 'accounts with pre-auth disabled'], ['Weakness', 'RC4 (etype 23) key from the password'], ['Port', 'TCP 88 (Kerberos)'], ['DC event', '4768 with pre-auth type 0']],
+    },
+    steps: [
+      { title: 'Pre-auth normally blocks this', desc: 'A normal account must prove its password before the KDC answers.',
+        detail: 'When {{e0:kerberos.req-body.cname}} asks for a TGT with no proof, DC01 refuses: {{e1:kerberos.error-code}}. That pre-authentication (an encrypted timestamp only the password holder can make) is exactly what stops anyone from harvesting a crackable reply, unless an account is told not to require it.',
+        facts: [['Account', '{{e0:kerberos.req-body.cname}}'], ['KDC says', '{{e1:kerberos.error-code}}'], ['Why', 'pre-auth proves the password up front']],
+        events: [{ color: 'amber', label: 'AS-REQ', lines: ['a normal account', 'no proof yet'] }, { color: 'violet', label: 'KRB-ERROR', lines: ['pre-authentication', 'required'] }] },
+      { title: 'A target with pre-auth off', desc: 'WS01 asks for a TGT for {{e0:kerberos.req-body.cname}}, and sends no proof at all.',
+        detail: 'svc-asrep has "Do not require Kerberos pre-authentication" set, so the attacker needs only the account name. This AS-REQ carries no PA-ENC-TIMESTAMP: it just names {{e0:kerberos.req-body.cname}}, asks for {{e0:kerberos.req-body.sname}}, and offers a single weak cipher, {{e0:kerberos.req-body.etype}}.',
+        facts: [['Target', '{{e0:kerberos.req-body.cname}}'], ['Pre-auth', 'none sent'], ['Cipher asked', '{{e0:kerberos.req-body.etype}}']],
+        events: [{ color: 'red', label: 'AS-REQ', lines: ['svc-asrep', 'no pre-auth'] }] },
+      { title: 'A hash falls out, cracked offline', desc: 'DC01 returns an AS-REP for {{e0:kerberos.cname}}; its enc-part is a crackable hash.',
+        detail: "The reply's enc-part is locked with svc-asrep's own key ({{e0:kerberos.enc-part.etype}}), derived straight from its password. That blob is the attacker's hash (hashcat {{crack:format}}). Taken offline, a {{crack:wordlistSize}}-word dictionary recovered the password in {{crack:guesses}} guesses ({{crack:ms}} ms): no further traffic, nothing for the DC to notice. DC01 only logged a normal ticket request, {{event:4768}} (note pre-auth type 0).",
+        facts: [['Reply for', '{{e0:kerberos.cname}}'], ['enc-part', "{{e0:kerberos.enc-part.etype}}, locked with svc-asrep's key"], ['Hash', '{{crack:format}}'], ['Offline crack', '{{crack:guesses}}/{{crack:wordlistSize}} guesses, {{crack:ms}} ms'], ['DC01 log', '{{event:4768}}']],
+        events: [{ color: 'violet', label: 'AS-REP', lines: ['roastable enc-part', 'cracked offline'] }] },
+    ],
+    select(ms) {
+      const krb = (m) => m.kerberos;
+      const normReq = ms.find((m) => krb(m)?.msgType === 10 && !(krb(m)?.padata ?? []).includes(2) && krb(m)?.cname !== 'svc-asrep');
+      const err = ms.find((m) => m.frame > (normReq?.frame ?? -1) && krb(m)?.msgType === 30 && krb(m)?.errorCode === 25);
+      const roastReq = ms.find((m) => krb(m)?.msgType === 10 && krb(m)?.cname === 'svc-asrep');
+      const roastRep = ms.find((m) => krb(m)?.msgType === 11 && krb(m)?.cname === 'svc-asrep');
+      return [[normReq, err], [roastReq], [roastRep]];
+    },
+    outro: { title: 'One flag, one crackable hash', desc: 'No password was ever sent.', text: "AS-REP roasting costs the attacker nothing but a username, and the only trace is a normal-looking 4768. The fixes: don't disable pre-authentication, disable RC4, and give service accounts long random passwords. Next: Kerberoasting, which needs no special flag at all, just a domain account." },
+  },
+
+  {
+    id: 'kerberoast', name: 'Kerberoasting', title: 'Roasting a service account', flavor: 'red-team',
+    source: {
+      name: 'kerberoast', pcap: 'ws01.pcapng',
+      nodes: [
+        { id: 'ws01', kind: 'workstation', label: 'WS01', ip: '192.168.50.50' },
+        { id: 'dc01', kind: 'dc', label: 'DC01 (KDC)', ip: '192.168.50.10' },
+      ],
+      nodeByIp: { '192.168.50.50': 'ws01', '192.168.50.10': 'dc01' },
+      osBuild: (m) => `WS01 ${m.ws01}; DC01 ${m.dc01}`,
+      sanitised: ["the service ticket enc-part ciphertext (zeroed, shown as ··): it is the attacker's $krb5tgs$ hash, cracked offline", 'all other EncryptedData ciphertext and SMB2 signatures (zeroed)'],
+    },
+    legend: [['red', 'Attacker requests from WS01'], ['violet', 'KDC replies'], ['amber', 'alice signing in']],
+    overview: {
+      full: 'Kerberoasting: service tickets as offline hashes (RFC 4120 §3.3)',
+      description: "Any domain user can ask the KDC for a ticket to any service account (one with an SPN). The ticket is encrypted with the service account's own key, so the user who requested it can crack that key offline, recovering the service account's password without ever touching the service. RC4-enabled service accounts crack fastest.",
+      facts: [['Attack', 'Kerberoasting (hashcat 13100)'], ['Needs', 'any domain logon; no admin'], ['Target', 'accounts with an SPN'], ['Weakness', 'RC4 (etype 23) ticket from the password'], ['Port', 'TCP 88 (Kerberos)'], ['DC event', '4769 for the SPN']],
+    },
+    steps: [
+      { title: 'Any domain user will do', desc: 'alice, an ordinary user with no admin rights, signs in and gets a TGT.',
+        detail: 'Kerberoasting needs nothing special: any authenticated domain account can do it. Here the foothold user alice completes a normal AS exchange and holds a TGT for {{e0:kerberos.ticket.sname}}. From there she can ask the KDC for a ticket to any service in the domain.',
+        facts: [['Who', '{{e0:kerberos.cname}} (ordinary user)'], ['Holds', '{{e0:kerberos.ticket.sname}}'], ['Rights needed', 'none beyond a domain logon']],
+        events: [{ color: 'amber', label: 'AS-REP', lines: ['alice gets', 'a TGT'] }] },
+      { title: 'Ask the KDC for the service ticket', desc: 'alice asks for a ticket to {{e0:kerberos.req-body.sname}}.',
+        detail: 'She names the target SPN and shows her TGT. The attacker never touches the service itself, so a kerberoast is invisible to the service and the host it runs on: the KDC will hand a ticket to any SPN alice names, whether or not she could ever use it.',
+        facts: [['Service asked', '{{e0:kerberos.req-body.sname}}'], ['Shown', "alice's TGT"], ['Service contacted', 'never']],
+        events: [{ color: 'red', label: 'TGS-REQ', lines: ['give me a ticket', 'for svc-sql'] }] },
+      { title: 'A crackable ticket, cracked offline', desc: 'DC01 returns a ticket for {{e0:kerberos.ticket.sname}}, locked with svc-sql\'s key.',
+        detail: "The service ticket's enc-part is encrypted with svc-sql's own key ({{e0:kerberos.ticket.enc-part.etype}}), derived from its password, and alice never needs to open it. That blob is the attacker's hash (hashcat {{crack:format}}). Offline, a {{crack:wordlistSize}}-word dictionary recovered svc-sql's password in {{crack:guesses}} guesses ({{crack:ms}} ms). To the KDC it was just one more service-ticket request, {{event:4769}} (ticket etype 0x17, RC4, the weak type that makes the crack fast).",
+        facts: [['Ticket for', '{{e0:kerberos.ticket.sname}}'], ['enc-part', "{{e0:kerberos.ticket.enc-part.etype}}, locked with svc-sql's key"], ['Hash', '{{crack:format}}'], ['Offline crack', '{{crack:guesses}}/{{crack:wordlistSize}} guesses, {{crack:ms}} ms'], ['DC01 log', '{{event:4769}}']],
+        events: [{ color: 'violet', label: 'TGS-REP', lines: ['ticket locked with', "svc-sql's key"] }] },
+    ],
+    select(ms) {
+      const krb = (m) => m.kerberos;
+      const isSvc = (m) => (krb(m)?.sname ?? '').toLowerCase().includes('svc-sql');
+      const asRep = ms.find((m) => krb(m)?.msgType === 11 && krb(m)?.cname === 'alice');
+      const tgsReq = ms.find((m) => krb(m)?.msgType === 12 && isSvc(m));
+      const tgsRep = ms.find((m) => krb(m)?.msgType === 13 && isSvc(m));
+      return [[asRep], [tgsReq], [tgsRep]];
+    },
+    outro: { title: "The service account's password, offline", desc: 'The attacker never touched the service.', text: 'Kerberoasting turns any domain logon into an offline attack on every service account in the domain. The fixes are the same shape: long random (gMSA) passwords, disable RC4, and alert on one account requesting many SPNs. Both red-team lessons pull the same lever: a password-derived key, encrypted on the wire, crackable at leisure.' },
+  },
 ];

@@ -31,10 +31,10 @@
   <div class="list">
     {#each shown as l (l.id)}
       {@const on = l.id === current}
-      <button class="lesson" class:on onclick={() => onselect(l.id)} aria-expanded={on}>
+      <button class="lesson" class:on class:rt={l.flavor === 'red-team'} onclick={() => onselect(l.id)} aria-expanded={on}>
         <span class="radio" class:on></span>
         <span class="txt">
-          <span class="nm">{l.name}</span>
+          <span class="nm">{l.name}{#if l.flavor === 'red-team'}<span class="rt-badge" title="Offensive / red-team lesson">RED TEAM</span>{/if}</span>
           <span class="sub">{l.title}</span>
         </span>
         <span class="no">L{planNo(l)}</span>
@@ -86,6 +86,9 @@
   .nm { font: 800 12.5px/1.2 var(--mono); color: var(--ink-strong); letter-spacing: .02em; }
   .sub { font: 500 10.5px/1.3 var(--mono); color: var(--ink-2); }
   .no { font: 700 9.5px/1 var(--mono); color: var(--ink-muted); }
+  .nm { display: inline-flex; align-items: center; }
+  .rt-badge { margin-left: 7px; padding: 0 4px; font: 800 8px/13px var(--mono); letter-spacing: .09em; color: #fff; background: var(--c-red); border-radius: 2px; }
+  .lesson.rt { border-left: 2px solid var(--c-red); }
   .chev { color: var(--ink-strong); flex: none; transition: transform .2s var(--ease-out); }
   .chev.open { transform: rotate(90deg); color: var(--hot-line); }
 

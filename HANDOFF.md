@@ -8,16 +8,19 @@ Only one session should write to this project at a time.
 > The web app is stood up, with the Windows domain sign-in steps and now a DC-to-DC replication lesson, all backed by the real lab.
 
 - The app (Vite 8 + Svelte 5 + TypeScript 6) builds and runs: `npm run dev` on http://localhost:5173.
-- It has four lessons:
+- It has six lessons:
   - **Kerberos AS:** 4 steps, 4 packets.
   - **Kerberos TGS:** 2 steps, 2 packets.
   - **Kerberos AP in SMB:** 4 steps, 8 packets.
   - **AD Replication:** 4 steps, 8 packets (new 2026-12-16). How DC02 pulls changes from DC01: machine TGT, endpoint-mapper port lookup, DCERPC bind to DRSUAPI (packet privacy), DsBind, DsGetNCChanges. The DsGetNCChanges payload is genuinely sealed on the wire (RPC packet privacy), so it is masked as `··`, like a Kerberos enc-part.
+  - **AS-REP Roasting:** 3 steps, 4 packets (new 2026-12-17, red-team). From the WS01 foothold, a bare AS-REQ (no pre-auth) for `svc-asrep` returns an AS-REP whose enc-part is the account's own key — an `$krb5asrep$23$` hash cracked offline. Shows the normal pre-auth rejection first for contrast. DC log: 4768 with pre-auth type 0.
+  - **Kerberoasting:** 3 steps, 3 packets (new 2026-12-17, red-team). An ordinary user (alice) asks the KDC for the `MSSQLSvc/svc-sql.corp.lab:1433` ticket; its enc-part is the service account's key — an `$krb5tgs$23$` hash cracked offline. The attacker never touches the service. DC log: 4769 for the SPN.
+- **Red-team lessons** carry `flavor: 'red-team'` in the schema; the UI shows a red RED TEAM badge (drawer + overview) and an "ATTACKER FOOTHOLD" / "OFFENSIVE CAPTURE" marker on the stage. The roastable enc-part is masked `··` in the JSON (same as every ciphertext); the real crack runs against the raw (gitignored) pcap and its non-secret result (format, guesses, ms, key usage) is quoted via `{{crack:...}}` from `captures/<name>/crack.json`.
 - Each lesson draws from its own real capture (a lesson may declare `source` in `lessons.config.mjs`; default is the sign-in capture):
   - The Kerberos lessons: alice opening `\\fs01.corp.lab\share` from WS01 (`captures/signin/ws01.pcapng`).
   - AD Replication: DC02 cold-rebinding to DC01 after a new user was created (`captures/replication/dc02.pcapng`).
   - Each packet records its provenance in `source: { pcap, frame, frames? }`.
-- **Tests:** `npm test` runs 96 golden tests, all passing.
+- **Tests:** `npm test` runs 126 golden tests, all passing.
 - **Build:** `npm run build` passes svelte-check with 0 errors.
 
 ## Resuming in a new context (checklist)
@@ -34,7 +37,7 @@ Only one session should write to this project at a time.
    Each should answer `corp.lab`.
    - If the lab is broken, revert to the checkpoint: `Get-VM | ForEach-Object { Restore-VMSnapshot -VMName $_.Name -Name domain-ready -Confirm:$false }`.
    - Or re-run `lab\Build-Lab.ps1 -Phase Domain`. It is idempotent.
-4. **Check the app:** `npm test` (expect 96 passed) and `npm run build` (expect 0 errors).
+4. **Check the app:** `npm test` (expect 126 passed) and `npm run build` (expect 0 errors).
 5. **Preview the app:** start it with the Claude browser pane, `preview_start` name `domain-explorer`.
    - That config is in `C:\Users\user\Desktop\.claude\launch.json`, because the preview tool reads it from the session's original folder.
    - It runs `npm --prefix ...\domain-explorer run dev` on port 5173.
@@ -43,10 +46,11 @@ Only one session should write to this project at a time.
    - the admin steps: remove NAT, install Wireshark
    - lesson 1 (DC locator), or lesson 5 (PAC with keytab)
 
-**Last verified** 2026-12-16 19:14:
-- all four VMs running; DC01↔DC02 replication healthy (0 failures both ways)
-- both captures present (`captures/signin`, `captures/replication`)
-- 96/96 tests and the build passing; AD Replication lesson renders (two-DC topology, sealed `··` payload)
+**Last verified** 2026-12-17 22:06:
+- all four VMs running; red-team target accounts `svc-asrep` and `svc-sql` present on DC01 (RC4-enabled, lab-only)
+- four captures present (`captures/signin`, `captures/replication`, `captures/asrep-roast`, `captures/kerberoast`)
+- both red-team captures cracked from their raw pcaps (AS-REP roast 105/1000 guesses; Kerberoast 561/1000), `crack.json` written in each
+- 126/126 tests and the build passing; both red-team lessons render (RED TEAM theme, offline-crack evidence)
 
 ## Key documents
 
@@ -72,6 +76,7 @@ Only one session should write to this project at a time.
   - `lab-guest.cred`: guest Administrator, which is also `CORP\Administrator`. Its password is weak, but the domain only enforces complexity on password changes.
   - `lab-dsrm.cred`: DSRM password (generated).
   - `lab-alice.cred`: `CORP\alice` (generated, never expires).
+  - `lab-svcasrep.cred` / `lab-svcsql.cred`: the two red-team target accounts (deliberately weak, classic passwords present in the crack wordlist). Lab-only throwaways; `Setup-RedTeamTargets.ps1` reads them so no password sits in any committed file.
   - `hvsandbox.cred`: unused.
 - **Access:** Claude's non-elevated process runs Hyper-V and PowerShell Direct directly; the user account is in Hyper-V Administrators. `hvsandbox` doesn't work (WinRM host fails to start) and isn't needed.
 - **Checkpoints:** `domain-ready` on DC01/FS01/WS01; `replica-ready` on DC02 (taken right after promotion, before any capture). There is no `baseline` yet; the plan takes that after patching.
@@ -93,6 +98,10 @@ Only one session should write to this project at a time.
   - Starts pktmon on DC01 and DC02, creates/updates user `rowan` on DC01, then **cold-starts** DC02's replication: `klist -li 0x3e7 purge` + stop/start NTDS (in one scriptblock, error-tolerant, waits for Netlogon), then `repadmin /replicate DC02 DC01 ... /force`. The cold start is needed because DCs hold a persistent replication connection with a cached RPC binding — a warm re-sync skips the handshake (bind/EPM/Kerberos).
   - Copies `dc02.pcapng` (primary), `dc01.pcapng`, `dc02-events.xml` (4932/4933), `showrepl.txt`, `capture.json` to `captures\replication\`.
   - **Caution:** the NTDS stop/start briefly takes DNS/Netlogon down on DC02; the script tolerates it, but if a run aborts mid-way, reboot DC02 to recover (a plain reboot brings services up in the right order). `replica-ready` predates the capture, so reverting to it is clean.
+- **`Setup-RedTeamTargets.ps1`:** idempotent, hands-off. Creates `svc-asrep` (pre-auth disabled) and `svc-sql` (SPN `MSSQLSvc/svc-sql.corp.lab:1433`), both RC4-only (`msDS-SupportedEncryptionTypes = 4`), with passwords from the two `.cred` files. Run once before the red-team captures.
+- **`Invoke-AsRepRoast.ps1`:** a self-contained AS-REP roaster (hand-built DER AS-REQ, no pre-auth, RC4 requested, over TCP 88 with .NET sockets). Pure PowerShell, runs on a plain workstation; sends no credential. Used by the capture script and runnable standalone.
+- **`Capture-AsrepRoast.ps1 [-Name asrep-roast]`:** pktmon on WS01 + DC01; runs the roaster on WS01 against `svc-asrep`; exports 4768 (pre-auth type 0). Output `ws01.pcapng`, `dc01.pcapng`, `dc01-events.xml`, `capture.json`.
+- **`Capture-Kerberoast.ps1 [-Name kerberoast]`:** pktmon on WS01 + DC01; as **alice** (PowerShell Direct accepts the domain user), requests the SPN ticket via .NET `KerberosRequestorSecurityToken`; exports 4769 for the SPN. Same output set.
 
 ## Pipeline (`tools/pcap2lesson/`, plain Node, no tshark)
 
@@ -108,8 +117,12 @@ Only one session should write to this project at a time.
 - **Analysis:** `analyze.mjs` turns a capture into messages with field maps. `dump.mjs <pcap> [--fields <frame>]` lists them.
 - **Lessons:**
   - `lessons.config.mjs` holds the step selectors and hand-written text.
-  - Quoted values are written as `{{eN:path}}` (decoded fields) or `{{event:4768}}` (DC log). The build fails if a quote doesn't resolve.
+  - Quoted values are written as `{{eN:path}}` (decoded fields), `{{event:4768}}` (DC log), or `{{crack:key}}` (offline-crack result from `captures/<name>/crack.json`). The build fails if a quote doesn't resolve.
   - `build-lessons.mjs` writes `src/lessons/windows-domain/*.json` plus `frames.map.txt`, the frames used by each step.
+- **Offline crack (red-team lessons):** `crack.mjs` lifts the roastable enc-part straight from the raw pcap, prints the `$krb5asrep$`/`$krb5tgs$` hash, and dictionary-cracks it with the pure-JS RC4-HMAC verifier in `kcrypt.mjs` (MD4 + RC4 by hand, since OpenSSL 3 disables both). It writes non-secret facts to `crack.json` and prints the recovered password to the console only — never to a file.
+    - `node tools/pcap2lesson/crack.mjs asrep-roast asrep svc-asrep captures/redteam-wordlist.txt`
+    - `node tools/pcap2lesson/crack.mjs kerberoast kerberoast svc-sql captures/redteam-wordlist.txt`
+    - Wordlist `captures/redteam-wordlist.txt` (gitignored) contains the two lab passwords amid 1000 common ones.
 - **Sanitising:** every opaque field is zeroed and shown as `··`: EncryptedData ciphertext, SMB2 signatures and the SPNEGO mechListMIC. Lab IPs are kept; they are private and lab-only.
 - **Bug found and fixed by the golden tests:** Kerberos-over-TCP field offsets were 4 bytes early (the record mark), so masks were off by 4. Fixed in `analyze.mjs` and covered by the re-decode test.
 

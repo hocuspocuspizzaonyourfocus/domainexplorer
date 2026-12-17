@@ -21,6 +21,7 @@
   const port = (id: string): [number, number] => { const l = LAYOUT[id]; return l ? [l.at[0] + l.port[0], l.at[1] + l.port[1]] : [W / 2, H / 2]; };
 
   const hosts = $derived(lesson.nodes.filter((n) => LAYOUT[n.id]));
+  const redTeam = $derived(lesson.flavor === 'red-team');
 
   // Every frame crosses the DomainExplorer switch: from -> switch -> to.
   let t = $state(1);
@@ -106,6 +107,7 @@
   <path d={lattice} class="lattice" />
 
   <text x={W - 18} y="30" text-anchor="end" class="zone">CORP.LAB · 192.168.50.0/24</text>
+  {#if redTeam}<text x="18" y="30" class="rt-mark">● RED TEAM · OFFENSIVE CAPTURE</text>{/if}
 
   <!-- cabling: each host to the switch, two dashed lanes (one each way) -->
   {#each hosts as n}
@@ -144,6 +146,9 @@
     {#if n.kind === 'dc'}
       <text x={L.label[0]} y={L.label[1] + 30} text-anchor={L.anchor} class="tag" style={`fill: ${KEYS['krbtgt-key'].color}`}>KDC · krbtgt vault</text>
     {/if}
+    {#if redTeam && n.id === 'ws01'}
+      <text x={L.label[0]} y={L.label[1] + 30} text-anchor={L.anchor} class="rt-tag">ATTACKER FOOTHOLD</text>
+    {/if}
   {/each}
 
   <!-- the packet in flight -->
@@ -180,8 +185,10 @@
   .name { font: 800 13px var(--mono); fill: var(--ink-strong); letter-spacing: .02em; }
   .ip { font: 600 11px var(--mono); fill: var(--ink-2); }
   .tag { font: 700 10px var(--mono); letter-spacing: .03em; }
+  .rt-mark { font: 800 10.5px var(--mono); letter-spacing: .07em; fill: var(--c-red); }
+  .rt-tag { font: 800 10px var(--mono); letter-spacing: .04em; fill: var(--c-red); }
   /* a panel-coloured halo keeps labels readable over the grid and the cabling */
-  .name, .ip, .tag { paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
+  .name, .ip, .tag, .rt-tag { paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
   .chip { fill: var(--c); }
   .chip-t { font: 800 11.5px var(--mono); fill: #fff; letter-spacing: .03em; }
   .stem { stroke: var(--c); stroke-width: 1.4; stroke-dasharray: 2 2; }

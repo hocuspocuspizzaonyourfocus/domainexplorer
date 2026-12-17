@@ -2,7 +2,7 @@ import { Lesson } from '../schema/lesson';
 
 // Every lesson JSON is validated at load time; a lesson that fails the schema is reported, not shown.
 const files = import.meta.glob('./**/*.json', { eager: true, import: 'default' });
-const ORDER = ['kerb-as', 'kerb-tgs', 'kerb-ap-smb', 'dc-replication'];
+const ORDER = ['kerb-as', 'kerb-tgs', 'kerb-ap-smb', 'dc-replication', 'asrep-roast', 'kerberoast'];
 
 export const lessonErrors: string[] = [];
 export const lessons: Lesson[] = Object.entries(files)
