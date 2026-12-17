@@ -8,6 +8,7 @@
   import KeyLegend from './components/KeyLegend.svelte';
   import BrandMark from './components/BrandMark.svelte';
   import { keysIn } from './lib/keys';
+  import { FLIGHT_MS, DWELL_MS } from './lib/timing';
 
   const LAYERS = ['Physical', 'Data Link', 'Network', 'Transport', 'Session', 'Presentation', 'Application'];
   const SPEEDS = [0.5, 1, 2, 4];
@@ -40,7 +41,7 @@
     const t = setInterval(() => {
       if (cursor >= events.length) { playing = false; return; }
       picked = null; cursor += 1;
-    }, 1400 / speed);
+    }, (FLIGHT_MS + DWELL_MS) / speed); // the flight finishes, then the callout stays up for DWELL_MS
     return () => clearInterval(t);
   });
 
@@ -147,7 +148,7 @@
 
       <div class="canvas">
         {#if view === 'network'}
-          <NetworkView {lesson} packet={packet} animate={playing || picked === null} />
+          <NetworkView {lesson} packet={packet} animate={playing || picked === null} {speed} />
         {:else}
           <SequenceView {lesson} {events} {selected} onselect={pick} />
         {/if}

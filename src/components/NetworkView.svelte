@@ -1,17 +1,20 @@
 <script lang="ts">
+  import { onMount, untrack } from 'svelte';
   import type { Lesson, Packet } from '../schema/lesson';
   import { KEYS, keysIn } from '../lib/keys';
+  import { FLIGHT_MS } from '../lib/timing';
   import Device from './Device.svelte';
 
-  let { lesson, packet, animate }: { lesson: Lesson; packet: (Packet & { step: number }) | null; animate: boolean } = $props();
+  let { lesson, packet, animate, speed = 1 }: { lesson: Lesson; packet: (Packet & { step: number }) | null; animate: boolean; speed?: number } = $props();
 
   const W = 900, H = 560, SCALE = 1.6;
   // Screen positions (ground centre of each device) and where its label sits.
+  // Labels sit beside or below the art, never over it: a server tower reaches ~140px above its ground point.
   const LAYOUT: Record<string, { at: [number, number]; label: [number, number]; anchor: 'start' | 'end' | 'middle'; port: [number, number] }> = {
     ws01: { at: [200, 400], label: [95, 470], anchor: 'start', port: [0, -30] },
     dc01: { at: [610, 215], label: [545, 92], anchor: 'end', port: [0, -24] },
-    dc02: { at: [240, 215], label: [150, 92], anchor: 'start', port: [0, -24] },
-    fs01: { at: [755, 410], label: [815, 470], anchor: 'start', port: [0, -24] },
+    dc02: { at: [240, 215], label: [178, 92], anchor: 'end', port: [0, -24] },
+    fs01: { at: [755, 410], label: [755, 470], anchor: 'middle', port: [0, -24] },
     sw: { at: [450, 330], label: [450, 395], anchor: 'middle', port: [0, -10] },
   };
   const at = (id: string) => LAYOUT[id]?.at ?? [W / 2, H / 2];
@@ -26,8 +29,9 @@
     if (!animate) { t = 1; return; }
     t = 0;
     const start = performance.now();
+    const dur = untrack(() => FLIGHT_MS / speed); // a speed change applies from the next packet
     let raf = 0;
-    const tick = (now: number) => { t = Math.min(1, (now - start) / 1100); if (t < 1) raf = requestAnimationFrame(tick); };
+    const tick = (now: number) => { t = Math.min(1, (now - start) / dur); if (t < 1) raf = requestAnimationFrame(tick); };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   });
@@ -45,23 +49,52 @@
   const onPath = (id: string) => !!packet && (packet.from === id || packet.to === id);
   const chipW = $derived(packet ? Math.max(70, packet.label.length * 7.4 + 22) : 0);
 
-  // Isometric lattice for the backdrop.
+  // Camera: the viewBox follows the packet in flight, settles on the destination while the
+  // callout is up, and returns to the whole network when nothing is selected.
+  const Z_FLIGHT = 1.75, Z_ARRIVED = 1.45, CAM_TAU = 380; // zoom levels; smoothing time constant (ms)
+  const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+  const camTarget = $derived.by(() => {
+    if (!packet || !dot || reduceMotion) return { x: W / 2, y: H / 2, z: 1 };
+    const flying = t < 1;
+    const z = flying ? Z_FLIGHT : Z_ARRIVED;
+    const to = port(packet.to);
+    const [px, py] = flying ? [dot.x, dot.y - 30] : [to[0], to[1] - 40]; // keep the chip above the dot in frame
+    const hw = W / z / 2, hh = H / z / 2; // stay inside the scene so labels near the edge are kept
+    return { x: clamp(px, hw, W - hw), y: clamp(py, hh, H - hh), z };
+  });
+  let cam = $state({ x: W / 2, y: H / 2, z: 1 });
+  onMount(() => {
+    let raf = 0, last = performance.now();
+    const loop = (now: number) => {
+      const dt = Math.min(64, now - last); last = now;
+      const g = camTarget;
+      if (Math.abs(g.x - cam.x) + Math.abs(g.y - cam.y) + Math.abs(g.z - cam.z) * 400 > 0.05) {
+        const k = 1 - Math.exp(-dt / CAM_TAU);
+        cam = { x: cam.x + (g.x - cam.x) * k, y: cam.y + (g.y - cam.y) * k, z: Math.exp(Math.log(cam.z) + (Math.log(g.z) - Math.log(cam.z)) * k) };
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  });
+  const viewBox = $derived(`${(cam.x - W / cam.z / 2).toFixed(2)} ${(cam.y - H / cam.z / 2).toFixed(2)} ${(W / cam.z).toFixed(2)} ${(H / cam.z).toFixed(2)}`);
+
+  // Isometric lattice for the backdrop. It covers three times the scene in each direction, so it
+  // fills the whole stage whatever its aspect ratio (the letterbox around the viewBox is drawn too).
   const lattice = (() => {
-    const out: string[] = [], step = 34, k = Math.tan(Math.PI / 6);
-    for (let c = -H; c < W + H; c += step) {
-      out.push(`M${c} 0 L${c + H / k} ${H}`);
-      out.push(`M${c} 0 L${c - H / k} ${H}`);
+    const out: string[] = [], step = 34, x0 = -W, x1 = 2 * W, y0 = -H, y1 = 2 * H;
+    const run = (y1 - y0) / Math.tan(Math.PI / 6);
+    for (let c = x0 - run; c < x1 + run; c += step) {
+      out.push(`M${c.toFixed(1)} ${y0} L${(c + run).toFixed(1)} ${y1}`);
+      out.push(`M${c.toFixed(1)} ${y0} L${(c - run).toFixed(1)} ${y1}`);
     }
     return out.join(' ');
   })();
 </script>
 
-<svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label="Lab network: WS01, DC01 and FS01 on the DomainExplorer switch">
+<svg {viewBox} preserveAspectRatio="xMidYMid meet" role="img" aria-label={`Lab network: ${hosts.map((n) => n.label).join(', ')} on the DomainExplorer switch`}>
   <defs>
-    <radialGradient id="fade" cx="50%" cy="50%" r="65%">
-      <stop offset="55%" stop-color="var(--panel)" stop-opacity="0" />
-      <stop offset="100%" stop-color="var(--panel)" stop-opacity="1" />
-    </radialGradient>
     <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0 0.5 7 4 0 7.5" fill="none" stroke="var(--line)" stroke-width="1.2" />
     </marker>
@@ -71,7 +104,6 @@
   </defs>
 
   <path d={lattice} class="lattice" />
-  <rect width={W} height={H} fill="url(#fade)" />
 
   <text x={W - 18} y="30" text-anchor="end" class="zone">CORP.LAB · 192.168.50.0/24</text>
 
@@ -95,13 +127,18 @@
 
   <!-- switch -->
   <g transform={`translate(${at('sw')[0]} ${at('sw')[1]})`}><g transform={`scale(${SCALE})`}><Device kind="switch" hot={!!packet} /></g></g>
-  <text x={LAYOUT.sw.label[0]} y={LAYOUT.sw.label[1]} text-anchor="middle" class="name">Switch</text>
-  <text x={LAYOUT.sw.label[0]} y={LAYOUT.sw.label[1] + 15} text-anchor="middle" class="ip">DomainExplorer</text>
 
   <!-- hosts -->
   {#each hosts as n}
     {@const L = LAYOUT[n.id]}
     <g transform={`translate(${L.at[0]} ${L.at[1]})`}><g transform={`scale(${SCALE})`}><Device kind={n.kind} hot={onPath(n.id)} vaultColor={KEYS['krbtgt-key'].color} /></g></g>
+  {/each}
+
+  <!-- labels, drawn after every device so no device art paints over them -->
+  <text x={LAYOUT.sw.label[0]} y={LAYOUT.sw.label[1]} text-anchor="middle" class="name">Switch</text>
+  <text x={LAYOUT.sw.label[0]} y={LAYOUT.sw.label[1] + 15} text-anchor="middle" class="ip">DomainExplorer</text>
+  {#each hosts as n}
+    {@const L = LAYOUT[n.id]}
     <text x={L.label[0]} y={L.label[1]} text-anchor={L.anchor} class="name">{n.label}</text>
     <text x={L.label[0]} y={L.label[1] + 15} text-anchor={L.anchor} class="ip">{n.ip}</text>
     {#if n.kind === 'dc'}
@@ -143,6 +180,8 @@
   .name { font: 800 13px var(--mono); fill: var(--ink-strong); letter-spacing: .02em; }
   .ip { font: 600 11px var(--mono); fill: var(--ink-2); }
   .tag { font: 700 10px var(--mono); letter-spacing: .03em; }
+  /* a panel-coloured halo keeps labels readable over the grid and the cabling */
+  .name, .ip, .tag { paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
   .chip { fill: var(--c); }
   .chip-t { font: 800 11.5px var(--mono); fill: #fff; letter-spacing: .03em; }
   .stem { stroke: var(--c); stroke-width: 1.4; stroke-dasharray: 2 2; }
